@@ -110,7 +110,8 @@ const castFixture = (field, value, typo) => ({
         clean(r);
         assert.deepEqual(r.state.cast, { Mara: { position: "", wearing: "", holding: "", condition: "", [field]: value } });
     },
-    malformed: [`Mara: ${field}:`, `Mara: ${typo}: ${value}`, `Mara: ${field} ${value}`, "Mara:"],
+    valid: [`Mara: ${field} ${value}`],
+    malformed: [`Mara: ${field}:`, `Mara: ${typo}: ${value}`, "Mara:"],
 });
 
 const AGENDA = { task: "", step: 0, max: 0, aware: "", fibs: "", circle: "", body: "" };
@@ -120,7 +121,8 @@ const agendaField = (keyword, field, value, typo) => ({
         clean(r);
         assert.deepEqual(r.state.agendas, { Ana: { ...AGENDA, [field]: value } });
     },
-    malformed: [`Ana ${keyword}:`, `Ana ${typo}: ${value}`, `Ana ${keyword} ${value}`],
+    malformed: [`Ana ${keyword}:`, `Ana ${typo}: ${value}`],
+    valid: [`Ana ${keyword} ${value}`],
 });
 
 const FACTION = { goal: "", intel: "", fibs: "", state: "", conflict: "", relations: "" };
@@ -130,8 +132,8 @@ const factionFixture = (field, value, typo, valid = []) => ({
         clean(r);
         assert.deepEqual(r.state.factions, { "Harbour Guild": { ...FACTION, [field]: value } });
     },
-    malformed: [`Harbour Guild: ${field}:`, `Harbour Guild: ${typo}: ${value}`, `Harbour Guild ${field}: ${value}`, "Harbour Guild:"],
-    valid,
+    malformed: [`Harbour Guild: ${field}:`, `Harbour Guild: ${typo}: ${value}`, "Harbour Guild:"],
+    valid: [...valid, `Harbour Guild ${field}: ${value}`],
 });
 
 const questAdd = (kind, objective, reward, typo) => ({
@@ -140,8 +142,8 @@ const questAdd = (kind, objective, reward, typo) => ({
         clean(r);
         assert.deepEqual(r.state.quests, [{ id: "Q1", kind, status: "active", objective, progress: "", reward, send: false }]);
     },
-    malformed: [`+ ${kind}:`, `+ ${typo}: ${objective} (${reward})`, `+ ${kind} ${objective}`],
-    valid: [`+ ${kind}: ${objective}`],
+    malformed: [`+ ${kind}:`, `+ ${typo}: ${objective} (${reward})`],
+    valid: [`+ ${kind} ${objective}`, `+ ${kind}: ${objective}`],
 });
 
 const questStatus = (op, from, to, typo) => ({
@@ -160,7 +162,8 @@ const worldAdd = (prox, desc, reach, typo) => ({
         clean(r);
         assert.deepEqual(r.state.fate.world, [{ id: "W1", desc, prox, reach, age: 0 }]);
     },
-    malformed: [`+ ${prox}:`, `+ ${typo}: ${desc}`, `+ ${prox} ${desc}`],
+    malformed: [`+ ${prox}:`, `+ ${typo}: ${desc}`],
+    valid: [`+ ${prox} ${desc}`],
 });
 
 const fireConfig = () => {
@@ -174,15 +177,15 @@ const R1 = "Mara keeps her word";
 
 /** Fixtures by command id. */
 export const FIXTURES = {
-    // ── core fields (no heading). Empty fields and echoed placeholders are skipped silently today;
-    // a truncation without its colon reads as prose under no heading and is ignored too.
+    // ── core fields (no heading). Empty fields and echoed placeholders are skipped silently.
     "core.now": {
         heading: null,
         expect(r) {
             clean(r);
             assert.equal(r.state.scene.now, "Day 12 — Tuesday, March 4, 21:44 | the lawn");
         },
-        malformed: ["Nwo: Day 12 — Tuesday, March 4, 21:44 | the lawn", silent("Now Day 12 — Tuesday, March 4, 21:44"), silent("Now:")],
+        malformed: ["Nwo: Day 12 — Tuesday, March 4, 21:44 | the lawn", silent("Now:")],
+        valid: ["Now Day 12 — Tuesday, March 4, 21:44"],
     },
     "core.present": {
         heading: null,
@@ -190,7 +193,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.scene.present, ["Mara", "Jan"]);
         },
-        malformed: ["Presnt: Mara, Jan", silent("Present Mara, Jan"), silent("Present:")],
+        malformed: ["Presnt: Mara, Jan", silent("Present:")],
+        valid: ["Present Mara, Jan"],
     },
     "core.public": {
         heading: null,
@@ -199,7 +203,8 @@ export const FIXTURES = {
             clean(r);
             assert.equal(r.state.scene.public, false);
         },
-        malformed: ["Publik: no", silent("Public no"), silent("Public:")],
+        malformed: ["Publik: no", silent("Public:")],
+        valid: ["Public no"],
     },
 
     // ── Threads. Misspelling is inapplicable: a bulleted thread line's [T] tag is optional,
@@ -314,7 +319,8 @@ export const FIXTURES = {
                 signature: "edit|mara keeps her word|mara never lies to jan, except to protect him",
             }]);
         },
-        malformed: ["edit R99: Mara never lies", "edit R1:", `eidt R1: ${RULE}`, `edit R1 ${RULE}`],
+        malformed: ["edit R99: Mara never lies", "edit R1:", `eidt R1: ${RULE}`],
+        valid: [`edit R1 ${RULE}`],
     },
     "rules.remove": {
         heading: "Proposed rules",
@@ -352,8 +358,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.agendas, { Ana: { ...AGENDA } });
         },
-        malformed: ['Bo: done', 'Ana: dnoe "mend the nets"', 'Ana done "mend the nets"', "Ana:"],
-        valid: ["Ana: done", 'Bo: done "mend the nets" → the boat can sail'],
+        malformed: ['Bo: done', 'Ana: dnoe "mend the nets"', "Ana:"],
+        valid: ["Ana: done", 'Ana done "mend the nets"', 'Bo: done "mend the nets" → the boat can sail'],
     },
     "agendas.knows": agendaField("knows", "aware", "Mara took the key", "konws"),
     "agendas.fib": agendaField("fib", "fibs", "says she was home all night", "fbi"),
@@ -363,12 +369,13 @@ export const FIXTURES = {
     // ── Locations. Misspelling is inapplicable: the command has no keyword ("@" is its delimiter).
     "locations.move": {
         heading: "Locations",
+        seed: present("Ana"),
         expect(r) {
             clean(r);
             assert.deepEqual(r.state.locations, { Ana: "the harbour" });
         },
-        malformed: ["Ana @", "Ana the harbour", "@ the harbour"],
-        valid: ["Ana: the harbour"],
+        malformed: ["Ana @", "Unknown the harbour", "@ the harbour"],
+        valid: ["Ana: the harbour", "Ana at the harbour", "Ana location the harbour", "Ana the harbour"],
     },
 
     // ── Voices. Misspelling is inapplicable: the command has no keyword.
@@ -446,7 +453,8 @@ export const FIXTURES = {
         heading: "Inventory",
         seed: itemSeed("old key"),
         expect(r) { clean(r); assert.deepEqual(r.state.inv.items, ["brass key (on Jan)"]); assert.deepEqual(r.state.inv.itemIds, ["I1"]); },
-        malformed: ["I99 update: key", "I1 update:", "I1 udpate: key", "I1 update key"],
+        malformed: ["I99 update: key", "I1 update:", "I1 udpate: key"],
+        valid: ["I1 update key"],
     },
     "inv.money-set": {
         heading: "Inventory",
@@ -542,7 +550,8 @@ export const FIXTURES = {
             assert.deepEqual(r.state.chekhov, { bullets: [], fired: [{ id: "B1", desc: "the cellar door", how: "the cellar held the missing ledgers" }] });
             assert.deepEqual(r.warnings, []);
         },
-        malformed: ["fire B99: the cellar held the missing ledgers", "fire B1:", "fier B1: the cellar held the missing ledgers", "fire B1 the cellar held the missing ledgers"],
+        malformed: ["fire B99: the cellar held the missing ledgers", "fire B1:", "fier B1: the cellar held the missing ledgers"],
+        valid: ["fire B1 the cellar held the missing ledgers"],
     },
     "chekhov.lock": {
         heading: "Chekhov",
@@ -579,7 +588,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual([r.state.fate.state, r.state.fate.pursuit, r.state.fate.ts], ["THREAD", "who set the boathouse fire?", 0]);
         },
-        malformed: ["pursuit:", "persuit: who set the boathouse fire?", "pursuit who set the boathouse fire?"],
+        malformed: ["pursuit:", "persuit: who set the boathouse fire?"],
+        valid: ["pursuit who set the boathouse fire?"],
     },
     "fate.close": {
         heading: "Fate",
@@ -588,7 +598,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual([r.state.fate.state, r.state.fate.pursuit, r.state.fate.residue], ["ROUTINE", "", ["the arsonist fled town; the guild blames the union"]]);
         },
-        malformed: ["close:", "colse: the arsonist fled town", "close the arsonist fled town"],
+        malformed: ["close:", "colse: the arsonist fled town"],
+        valid: ["close the arsonist fled town"],
     },
     "fate.park": {
         heading: "Fate",
@@ -597,7 +608,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual([r.state.fate.state, r.state.fate.pursuit, r.state.fate.residue], ["ROUTINE", "", ["the fire is old news; nobody talks of it"]]);
         },
-        malformed: ["park:", "prak: the fire is old news", "park the fire is old news"],
+        malformed: ["park:", "prak: the fire is old news"],
+        valid: ["park the fire is old news"],
     },
     "fate.defer-new": {
         heading: "Fate",
@@ -605,7 +617,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.fate.deferred, [{ id: "D1", desc: "the guild's audit of the docks", times: 1, age: 0 }]);
         },
-        malformed: ["defer:", "defr: the guild's audit of the docks", "defer the guild's audit of the docks"],
+        malformed: ["defer:", "defr: the guild's audit of the docks"],
+        valid: ["defer the guild's audit of the docks"],
     },
     "fate.defer": {
         heading: "Fate",
@@ -631,7 +644,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.fate.ambitions, [{ desc: "Mara wants her own boat", progress: 0 }]);
         },
-        malformed: ["ambition:", "ambiton: Mara wants her own boat", "ambition Mara wants her own boat"],
+        malformed: ["ambition:", "ambiton: Mara wants her own boat"],
+        valid: ["ambition Mara wants her own boat"],
     },
     "fate.ambition-progress": {
         heading: "Fate",
@@ -649,7 +663,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual([r.state.fate.residue, r.state.fate.owed], [["the burnt pier is fenced off"], []]);
         },
-        malformed: ["residue:", "residu: the burnt pier is fenced off", "residue the burnt pier is fenced off"],
+        malformed: ["residue:", "residu: the burnt pier is fenced off"],
+        valid: ["residue the burnt pier is fenced off"],
     },
     "fate.consequence-landed": {
         heading: "Fate",
@@ -696,7 +711,8 @@ export const FIXTURES = {
                     updates: ["repair part sourced; Thursday earliest"] },
             ]);
         },
-        malformed: ["update W99: wrong event", "update W1:", "updat W1: wrong syntax", "update W1 no colon"],
+        malformed: ["update W99: wrong event", "update W1:", "updat W1: wrong syntax"],
+        valid: ["update W1 no colon"],
     },
     "world.escalate-note": {
         heading: "World",
@@ -717,7 +733,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual([r.state.fate.world, r.state.fate.owed], [[], ["W1 “a war breaks out across the sea” landed: refugees reach the harbour"]]);
         },
-        malformed: ["land W99: refugees reach the harbour", "land W1:", "lnad W1: refugees reach the harbour", "land W1 refugees reach the harbour"],
+        malformed: ["land W99: refugees reach the harbour", "land W1:", "lnad W1: refugees reach the harbour"],
+        valid: ["land W1 refugees reach the harbour"],
     },
 
     // ── Last and Check store any line: only the echoed skeleton (generated) is malformed.
@@ -761,7 +778,8 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.perTurn.physics, { env: "steady rain, lamplight, slick cobbles", scene: "" });
         },
-        malformed: ["Env:", "Evn: steady rain, lamplight, slick cobbles", "Env steady rain, lamplight, slick cobbles"],
+        malformed: ["Env:", "Evn: steady rain, lamplight, slick cobbles"],
+        valid: ["Env steady rain, lamplight, slick cobbles"],
     },
     "physics.scene": {
         heading: "Physics",
@@ -769,6 +787,7 @@ export const FIXTURES = {
             clean(r);
             assert.deepEqual(r.state.perTurn.physics, { env: "", scene: "Mara at the door, Jan three paces back, the alley out of sight" });
         },
-        malformed: ["Scene:", "Scnee: Mara at the door", "Scene Mara at the door"],
+        malformed: ["Scene:", "Scnee: Mara at the door"],
+        valid: ["Scene Mara at the door"],
     },
 };

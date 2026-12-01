@@ -27,6 +27,43 @@ test("agendas round-trip, empty fields included", () => {
     assert.deepEqual(back.agendas, s.agendas);
 });
 
+test("a quoted progress command advances a matching saved agenda once per reply", () => {
+    const s = emptyState();
+    s.agendas.Suki = agenda("document entire lecture for group chat", 0, 3, { pace: 30, spent: 15, aware: "the group asked for notes" });
+    const line = 'suki: progress "document entire lecture for group chat"';
+    const { state, unparsed } = postTurn(s, ch(`Agendas:\n- ${line}\n- ${line}`), C);
+    assert.deepEqual(unparsed, []);
+    assert.deepEqual(state.agendas.Suki, agenda("document entire lecture for group chat", 1, 3, { pace: 30, aware: "the group asked for notes" }));
+});
+
+test("a quoted progress command requires a matching saved agenda", () => {
+    const s = emptyState();
+    s.scene.present = ["Suki"];
+    s.agendas.Suki = agenda("write a summary", 0, 2);
+    const lines = ['Suki: progress "document entire lecture for group chat"', 'Ana: progress "write a summary"'];
+    const { state, unparsed } = postTurn(s, ch(`Agendas:\n${lines.map(line => `- ${line}`).join("\n")}`), C);
+    assert.deepEqual(unparsed, lines.map(line => ({ section: "Agendas", line })));
+    assert.deepEqual(state.agendas, { Suki: agenda("write a summary", 0, 2) });
+});
+
+test("a progress command with a fraction records the stated task and step", () => {
+    const s = emptyState();
+    s.agendas.Suki = agenda("document entire lecture for group chat", 1, 3, { pace: 30, spent: 15, body: "holding a notebook" });
+    const line = 'Suki: progress "document entire lecture for group chat" 1/3';
+    const existing = postTurn(s, ch(`Agendas:\n- ${line}`), C);
+    assert.deepEqual(existing.unparsed, []);
+    assert.deepEqual(existing.state.agendas.Suki, agenda("document entire lecture for group chat", 1, 3, { pace: 30, body: "holding a notebook" }));
+
+    const first = postTurn(emptyState(), ch(`Agendas:\n- ${line}`), C);
+    assert.deepEqual(first.unparsed, []);
+    assert.deepEqual(first.state.agendas.Suki, agenda("document entire lecture for group chat", 1, 3));
+
+    const invalidLine = 'Suki: progress "document entire lecture for group chat" 4/3';
+    const invalid = postTurn(emptyState(), ch(`Agendas:\n- ${invalidLine}`), C);
+    assert.deepEqual(invalid.unparsed, [{ section: "Agendas", line: invalidLine }]);
+    assert.deepEqual(invalid.state.agendas, {});
+});
+
 test("new / knows / body / @ lines apply", () => {
     const { state } = postTurn(emptyState(), ch('Present: Mara\nAgendas:\n- Ana: new "restock the pantry" 0/2 @ café\n- Mara knows: Ana took the key\n- Mara body: sprained wrist'), C);
     assert.deepEqual(state.agendas.Ana, agenda("restock the pantry", 0, 2));

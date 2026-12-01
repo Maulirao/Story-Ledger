@@ -7,7 +7,7 @@
 
 import { lastLedgerBlock, parseNotebookBlock, notebookFromRecords, THREAD_COMMANDS, PROPOSAL_COMMANDS } from "./notebook.js";
 import { parseRelationLines } from "./relations.js";
-import { ledgerLines } from "./normalize.js";
+import { ledgerLines, ledgerCoreField, withCommandColon } from "./normalize.js";
 import { headingOf } from "./headings.js";
 import { isCommandPlaceholder } from "./commands.js";
 import { SECTIONS } from "./sections/registry.js";
@@ -16,7 +16,6 @@ const clean = s => String(s || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").
 const unbullet = s => s.replace(/^\s*[-*•]\s+/, "");
 const isSkeleton = s => /^\[.*\]$/.test(s);
 const FIELD = /^\s*(?:[-*•]\s*)?(Now|Present|Public)\s*:\s*(.*)$/i;
-const CORE_FIELD = /^(Now|Present|Public)\s*:\s*(.*)$/i;
 const HEADING = /^([A-Za-z][A-Za-z ]{0,30}):\s*$/;
 // headings whose lines are read here, not handed on in `sections`
 const OWN = new Set(["Threads", "Relationships", "Proposed rules"]);
@@ -30,20 +29,24 @@ function joinWorldContinuations(records) {
     const joined = [];
     let current = null, annotation = null;
     const indent = record => record.raw.match(/^\s*/)[0].length;
-    for (const rec of records) {
-        const heading = headingOf(rec);
-        const boundary = heading || CORE_FIELD.test(rec.text) || rec.bulleted
+    for (const original of records) {
+        const heading = headingOf(original);
+        const field = ledgerCoreField(original, current);
+        const text = heading || field ? original.text : withCommandColon(current, original.text);
+        const rec = text === original.text ? original : { ...original, text, unfolded: withCommandColon(current, original.unfolded), original: original.text };
+        const boundary = heading || field || rec.bulleted
             || /^[A-Za-z][\w ]*\s*:/.test(rec.text)
             || /^(?:(?:World\s*:\s*)?(?:update|escalate|land)\b|(?:defer|resolve)\s+D\d+\b|ambition\s+\+|World\s+|[+-]\s)/i.test(rec.text);
         if (annotation && !boundary && indent(rec) > indent(annotation)) {
             annotation.raw += "\n" + rec.raw;
             annotation.unfolded += " " + rec.unfolded;
+            if (annotation.original) annotation.original += " " + rec.text;
             annotation.text += " " + rec.text;
             continue;
         }
         annotation = null;
-        if (heading) current = heading.known ? heading.name : null;
-        else if (CORE_FIELD.test(rec.text)) current = null;
+        if (heading) current = heading.known ? heading.name : true;
+        else if (field) current = null;
         joined.push(rec);
         if ((current === "Fate" || current === "World")
             && /^(?:World\s*:\s*)?(?:update|escalate)\s+W\d+\s*:\s*\S/i.test(rec.text)) annotation = rec;
@@ -85,7 +88,7 @@ function parseComment(records) {
     const relationships = [];
     let current = null;            // a canonical heading, { unknown: name }, or null
     for (const rec of records) {
-        const f = rec.text.match(CORE_FIELD);
+        const f = ledgerCoreField(rec, current);
         if (f) { setField(out, f[1], f[2].trim()); current = null; continue; }
         const h = headingOf(rec);
         if (h) {
@@ -108,6 +111,7 @@ function parseComment(records) {
             out.sections[current].push(rec.text);
             out.raw[current].push(rec.unfolded);
             out.orderedSections.push({ section: current, line: rec.text });
+            if (rec.original) (out.repairedLines ??= []).push({ section: current, line: rec.text, original: rec.original });
         }
     }
     out.relations = parseRelationLines(relationships);

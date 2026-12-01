@@ -39,6 +39,10 @@ test("matchQuotes skips untagged quotes and ignores markdown", () => {
 test("matchQuotes never matches backwards", () => {
     assert.deepEqual(matchQuotes(['"A"', '"B"'], ['"B"', '"A"']), [1, -1]);
 });
+test("matchQuotes: a hidden quote with the same words as a later one does not take its place", () => {
+    // the reply's thinking (not on screen) drafted "B" before the reply said "A" then "B"
+    assert.deepEqual(matchQuotes(['"A A."', '"B."', '"A."', '"B."'], ['"A."', '"B."']), [-1, -1, 0, 1]);
+});
 
 test("spanAttrs builds the classes and colour variables", () => {
     assert.deepEqual(spanAttrs({ top: "#3fa7a0", bottom: null, tone: null, mind: false, listener: false }), { className: "sl-voice", style: "--sl-top:#3fa7a0;--sl-bottom:#3fa7a0" });
@@ -91,6 +95,16 @@ test("a mind quote is painted inside the starry band; a plain one is not", () =>
     const b = rendered(doc, '"Hi."');
     paintVoices(b.el, '<jim>"Hi."', L);
     assert.equal(b.q.children[0].className, "sl-voice");
+});
+
+test("quotes drafted in the thinking leave the reply's own quotes painted", () => {
+    const doc = fakeDoc();
+    const qs = ['"Anna."', '"Eight-point-three. THOUSAND."'].map(t => rendered(doc, t).q);
+    const el = { querySelectorAll: sel => (sel === "q" ? qs : []), ownerDocument: doc };
+    const raw = '<thinking>Draft: <Suki+Anna:small>"Anna. ANNA." A hiss. <Suki+Anna:small>"Eight-point-three. THOUSAND."</thinking>\n'
+        + '<Suki+Anna:small>"Anna."</Suki+Anna:small> A hiss. <Suki+Anna:small>"Eight-point-three. THOUSAND."</Suki+Anna:small>';
+    paintVoices(el, raw, { Suki: { hex: "#7fffd4" }, Anna: { hex: "#8592e6" } });
+    for (const q of qs) assert.equal(q.children[0]?.className, "sl-voice sl-voice-two", q.textContent);
 });
 
 test("ensureMindFilter adds the eclipse filter once, and does nothing without a real page", () => {

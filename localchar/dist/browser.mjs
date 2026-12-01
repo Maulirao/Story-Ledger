@@ -9,6 +9,32 @@ var TAG = /<\/?[A-Za-z][^<>]*>/g;
 var ODD_SPACE = /[\u00A0\u2000-\u200A\u202F\u205F\u3000\t]/g;
 var MARKER = /^(?:[-*•·]|\d{1,3}[.)]|[a-z]\))\s+/;
 var EMPHASIS = /^(\*\*|__)(.+?)\1/;
+var COMMAND_PREFIX = {
+  Agendas: /^([^:]+?(?:\s*:\s*|\s+)(?:knows|fibs?|circle|body))\s+([^:\s].*)$/i,
+  Cast: /^([^:]+?\s*:\s*(?:position|wearing|holding|condition))\s+([^:\s].*)$/i,
+  Chekhov: /^(load|(?:fire|lock)\s+B\d+)\s+([^:\s].*)$/i,
+  Factions: /^(drop)\s+([^:\s].*)$/i,
+  Fate: /^(pursuit|close|park|defer(?!\s+D\d+\b)|ambition(?!\s+\+)|residue|(?:update|escalate|land)\s+W\d+|(?:MINOR|MAJOR)(?:\s+consequence)?\s+landed)\s+([^:\s].*)$/i,
+  Inventory: /^(money(?=\s+[$€£¥₹₽₩₿]?\s*\.?\d)|(?:\+\s*)?supply(?=\s+\.?\d.*\|)|I\d+\s+(?:update|quantity|adjust)|title(?=\s+[^+-].*\|))\s+([^:\s].*)$/i,
+  Physics: /^(env|scene|physics)\s+([^:\s].*)$/i,
+  "Proposed rules": /^(add|(?:edit|remove)\s+R?\d+)\s+([^:\s].*)$/i,
+  Quests: /^(\+\s*(?:Main|Side)|Q\d+\s*:?\s+(?:(?:Main|Side)\s+)?progress)\s+([^:\s].*)$/i,
+  World: /^((?:update|escalate|land)\s+W\d+|\+\s*(?:ELSEWHERE|REGIONAL|LOCAL))\s+([^:\s].*)$/i
+};
+var NAMED_COMMAND = {
+  Agendas: /^([^:]+?)\s+((?:new|done|progress)\s+".*)$/i,
+  Cast: /^(?![^:]+:\s*(?:position|wearing|holding|condition)\b)([^:]+?)\s+((?:position|wearing|holding|condition)(?:\s*:|\s+).+)$/i,
+  Factions: /^(?![^:]+:\s*(?:goal|intel|fibs?|state|conflict|relations)\b)([^:]+?)\s+((?:goal|intel|fibs?|state|conflict|relations)(?:\s*:|\s+).+)$/i
+};
+function withCommandColon(section2, text) {
+  const named = Object.hasOwn(NAMED_COMMAND, section2) && text.match(NAMED_COMMAND[section2]);
+  if (named) text = named[1] + ": " + named[2];
+  const prefix = Object.hasOwn(COMMAND_PREFIX, section2) && text.match(COMMAND_PREFIX[section2]);
+  return prefix ? prefix[1] + ": " + prefix[2] : text;
+}
+function ledgerCoreField(rec, inSection) {
+  return rec.text.match(/^(Now|Present|Public)\s*:\s*(.*)$/i) || !inSection && !rec.bulleted && rec.text.match(/^(Now|Present|Public(?=\s+(?:yes|no|true|false|public|private)$))\s+([^:\s].*)$/i);
+}
 function stripTags(s) {
   return s.replace(TAG, "");
 }
@@ -162,6 +188,16 @@ function setLocation(state, name, place) {
   state.locations = state.locations || {};
   state.locations[findName(Object.keys(state.locations), name)] = place;
 }
+function locationShorthand(line, names) {
+  const text = String(line).trim();
+  const labelled = text.match(/^([^@:]+?)(?:\s*:\s*|\s+)location(?:\s*:\s*|\s+)([^:@\s].*)$/i) || text.match(/^([^@:]+?)\s+(?:at|[—–])\s+([^:@\s].*)$/i);
+  if (labelled) return [findName(names, labelled[1]), labelled[2]];
+  if (/[@:]/.test(text)) return null;
+  const lower = text.toLowerCase();
+  const name = names.find((n) => lower === n.toLowerCase() || lower.startsWith(n.toLowerCase() + " "));
+  const place = name && text.slice(name.length).trim();
+  return place && !/^(?:at|location|[—–])$/i.test(place) ? [name, place] : null;
+}
 var locations_default = {
   key: "locations",
   title: "👤 NPC LOCATIONS",
@@ -187,9 +223,16 @@ var locations_default = {
   },
   apply(state, lines2, ctx) {
     const normalized = Boolean(ctx && ctx.normalizedChanges);
+    const names = [...new Set([
+      ...Object.keys(state.locations),
+      ...state.scene.present,
+      ...Object.keys(state.agendas || {}),
+      ...Object.keys(state.cast || {}),
+      ctx?.userName
+    ].filter(Boolean))].sort((a, b) => b.length - a.length);
     const unparsed = [];
     for (const l of lines2) {
-      const hit = locationLine(l, { normalized });
+      const hit = normalized && !l.includes("@") && locationShorthand(l, names) || locationLine(l, { normalized });
       if (hit) setLocation(state, hit[0], hit[1]);
       else unparsed.push(normalized ? String(l).trim() : unbullet(l));
     }
@@ -553,7 +596,7 @@ var COMMANDS3 = [
   { id: "agendas.body", form: "Name body: …", example: "Ana body: a bandaged hand", keywords: ["body"] }
 ];
 function progressRecap(line, normalized) {
-  const bare = normalized && line.match(/^([^:]+?)\s*:\s*("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–]\s*(.+)|(continues\b.*))?$/i);
+  const bare = normalized && line.match(/^([^:]+?)\s*:\s*(?:progress\s+(?="))?("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–]\s*(.+)|(continues\b.*))?$/i);
   if (bare) {
     if (/^new\b/i.test(bare[2])) return null;
     const note2 = bare[5] || bare[6] || bare[7];
@@ -655,6 +698,16 @@ var agendas_default = {
         const field3 = { knows: "aware", fib: "fibs", fibs: "fibs", circle: "circle", body: "body" }[m[2].toLowerCase()];
         const v = m[3].trim();
         a[field3] = (field3 === "aware" || field3 === "fibs") && a[field3] ? `${a[field3]}; ${v}` : v;
+      } else if (ctx.normalizedChanges && (m = line.match(/^([^:]+?)\s*:\s*progress\s+"([^"]+)"$/i))) {
+        const n = findName(Object.keys(state.agendas), m[1]);
+        const a = state.agendas[n];
+        if (!(a?.max > 0) || a.task.toLowerCase() !== m[2].trim().toLowerCase()) {
+          unparsed.push(line);
+        } else if (!ctx.touched.has(n.toLowerCase()) && a.step < a.max) {
+          a.step += 1;
+          delete a.spent;
+          ctx.touched.add(n.toLowerCase());
+        }
       } else if (m = progressRecap(line, ctx.normalizedChanges)) {
         const [n, a] = entry(state, m.name);
         Object.assign(a, { task: m.task, step: m.step, max: m.max });
@@ -980,17 +1033,23 @@ var quotesWithPositions = (text) => [...blankMarkup(text).matchAll(ANY_QUOTE)].m
 var quotesIn = (text) => quotesWithPositions(text).map((q) => q.text);
 var quoteKey = (s) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 function matchQuotes(planned, onScreen) {
-  let from = 0;
-  return planned.map((q) => {
-    const k = quoteKey(q);
-    for (let i = from; i < onScreen.length; i++) {
-      if (quoteKey(onScreen[i]) === k) {
-        from = i + 1;
-        return i;
-      }
+  const a = planned.map(quoteKey), b = onScreen.map(quoteKey);
+  const best = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      best[i][j] = a[i - 1] === b[j - 1] ? best[i - 1][j - 1] + 1 : Math.max(best[i - 1][j], best[i][j - 1]);
     }
-    return -1;
-  });
+  }
+  const out = new Array(a.length).fill(-1);
+  for (let i = a.length, j = b.length; i > 0 && j > 0; ) {
+    if (a[i - 1] === b[j - 1]) {
+      out[i - 1] = j - 1;
+      i--;
+      j--;
+    } else if (best[i - 1][j] >= best[i][j - 1]) i--;
+    else j--;
+  }
+  return out;
 }
 var NAME = String.raw`[\p{L}\p{N}][\p{L}\p{N} '’_-]{0,39}`;
 var TAG2 = new RegExp(String.raw`<\s*(?:(?:color|gradient|kinetic)\s*:\s*)?(${NAME}(?:\s*\+\s*${NAME})*)((?:\s*:\s*[a-z][a-z0-9_-]{0,24})*)\s*>\s*(?:[*_~]{1,3}\s*)?("[^"\n]{1,2000}?"|“[^”\n]{1,2000}?”)(?:\s*<\s*\/[^<>\n\r]{0,40}>)?`, "giu");
@@ -2573,12 +2632,19 @@ var fate_default = {
         const what = m[3].trim().replace(/\s*\(Reach\s+\d+\)\s*$/i, "");
         const desc = m[1] ? `${m[1].trim()} — ${what}` : what;
         addWorld(fate2, state, m[2].toUpperCase(), desc, c, ctx);
-      } else if ((m = line.match(/^update\s+(W\d+)\s*:\s*(\S.*)$/i)) && (item = byId3(fate2.world, m[1]))) {
-        appendWorldUpdate(item, m[2]);
-      } else if ((m = line.match(/^escalate\s+(W\d+)(?:\s*:\s*(\S.*))?$/i) || closed(line).match(/^escalate\s+(W\d+)$/i)) && (item = byId3(fate2.world, m[1]))) {
-        item.prox = { ELSEWHERE: "REGIONAL", REGIONAL: "LOCAL", LOCAL: "LOCAL" }[item.prox];
-        item.reach = Math.min(3, item.reach + 1);
-        if (m[2]) appendWorldUpdate(item, m[2]);
+      } else if (m = line.match(/^(update|escalate)\s+(W\d+)\s*:\s*(\S.*)$/i) || closed(line).match(/^(escalate)\s+(W\d+)$/i)) {
+        const [, command, id, annotation] = m;
+        item = byId3(fate2.world, id);
+        if (!item) {
+          unparsed.push(line);
+          ctx.warnings.push({ section: "Fate", line, text: `No active World entry ${id.toUpperCase()}.` });
+          continue;
+        }
+        if (command.toLowerCase() === "escalate") {
+          item.prox = { ELSEWHERE: "REGIONAL", REGIONAL: "LOCAL", LOCAL: "LOCAL" }[item.prox];
+          item.reach = Math.min(3, item.reach + 1);
+        }
+        if (annotation) appendWorldUpdate(item, annotation);
       } else if ((m = line.match(/^land\s+(W\d+)\s*:\s*(.+)$/i)) && (item = byId3(fate2.world, m[1]))) {
         fate2.world = fate2.world.filter((w) => w !== item);
         oweResidue(fate2, `${item.id} “${worldHistory(item)}” landed: ${m[2].trim()}`);
@@ -3181,12 +3247,11 @@ function legacyNotebook(body) {
   const proposals = section(body, "Proposed rules").map(bullet).map(proposalOf).filter(Boolean);
   return { now, threads, proposals };
 }
-var CORE_FIELD = /^(Now|Present|Public)\s*:\s*(.*)$/i;
 function notebookFromRecords(records) {
   let nowText = null, current = null;
   const threads = [], proposals = [], unparsed = [];
   for (const rec of records) {
-    const f = rec.text.match(CORE_FIELD);
+    const f = ledgerCoreField(rec, current);
     if (f) {
       if (nowText === null && f[1].toLowerCase() === "now") nowText = f[2].trim();
       current = null;
@@ -3194,7 +3259,7 @@ function notebookFromRecords(records) {
     }
     const h = headingOf(rec);
     if (h) {
-      current = h.known ? h.name : null;
+      current = h.known ? h.name : true;
       continue;
     }
     if (isCommandPlaceholder(rec.text, current === "Threads" ? THREAD_COMMANDS : current === "Proposed rules" ? PROPOSAL_COMMANDS : [])) continue;
@@ -3202,7 +3267,9 @@ function notebookFromRecords(records) {
       const t = rec.text.replace(/^\[T\]\s*/i, "");
       if (t && !isSkeleton(t)) threads.push(t);
     } else if (current === "Proposed rules") {
-      const p = proposalOf(rec.text);
+      const line = withCommandColon(current, rec.text);
+      if (isCommandPlaceholder(line, PROPOSAL_COMMANDS)) continue;
+      const p = proposalOf(line);
       if (p) proposals.push(p);
       else if (rec.text && !isSkeleton(rec.text) && !NO_PROPOSALS.test(rec.text)) unparsed.push(rec.text);
     }
@@ -3708,7 +3775,6 @@ var clean = (s) => String(s || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").
 var unbullet2 = (s) => s.replace(/^\s*[-*•]\s+/, "");
 var isSkeleton2 = (s) => /^\[.*\]$/.test(s);
 var FIELD = /^\s*(?:[-*•]\s*)?(Now|Present|Public)\s*:\s*(.*)$/i;
-var CORE_FIELD2 = /^(Now|Present|Public)\s*:\s*(.*)$/i;
 var HEADING = /^([A-Za-z][A-Za-z ]{0,30}):\s*$/;
 var OWN = /* @__PURE__ */ new Set(["Threads", "Relationships", "Proposed rules"]);
 var NO_HEADING = "(no heading)";
@@ -3717,18 +3783,22 @@ function joinWorldContinuations(records) {
   const joined = [];
   let current = null, annotation = null;
   const indent = (record) => record.raw.match(/^\s*/)[0].length;
-  for (const rec of records) {
-    const heading = headingOf(rec);
-    const boundary = heading || CORE_FIELD2.test(rec.text) || rec.bulleted || /^[A-Za-z][\w ]*\s*:/.test(rec.text) || /^(?:(?:World\s*:\s*)?(?:update|escalate|land)\b|(?:defer|resolve)\s+D\d+\b|ambition\s+\+|World\s+|[+-]\s)/i.test(rec.text);
+  for (const original of records) {
+    const heading = headingOf(original);
+    const field3 = ledgerCoreField(original, current);
+    const text = heading || field3 ? original.text : withCommandColon(current, original.text);
+    const rec = text === original.text ? original : { ...original, text, unfolded: withCommandColon(current, original.unfolded), original: original.text };
+    const boundary = heading || field3 || rec.bulleted || /^[A-Za-z][\w ]*\s*:/.test(rec.text) || /^(?:(?:World\s*:\s*)?(?:update|escalate|land)\b|(?:defer|resolve)\s+D\d+\b|ambition\s+\+|World\s+|[+-]\s)/i.test(rec.text);
     if (annotation && !boundary && indent(rec) > indent(annotation)) {
       annotation.raw += "\n" + rec.raw;
       annotation.unfolded += " " + rec.unfolded;
+      if (annotation.original) annotation.original += " " + rec.text;
       annotation.text += " " + rec.text;
       continue;
     }
     annotation = null;
-    if (heading) current = heading.known ? heading.name : null;
-    else if (CORE_FIELD2.test(rec.text)) current = null;
+    if (heading) current = heading.known ? heading.name : true;
+    else if (field3) current = null;
     joined.push(rec);
     if ((current === "Fate" || current === "World") && /^(?:World\s*:\s*)?(?:update|escalate)\s+W\d+\s*:\s*\S/i.test(rec.text)) annotation = rec;
   }
@@ -3763,7 +3833,7 @@ function parseComment(records) {
   const relationships = [];
   let current = null;
   for (const rec of records) {
-    const f = rec.text.match(CORE_FIELD2);
+    const f = ledgerCoreField(rec, current);
     if (f) {
       setField(out, f[1], f[2].trim());
       current = null;
@@ -3798,6 +3868,7 @@ function parseComment(records) {
       out.sections[current].push(rec.text);
       out.raw[current].push(rec.unfolded);
       out.orderedSections.push({ section: current, line: rec.text });
+      if (rec.original) (out.repairedLines ??= []).push({ section: current, line: rec.text, original: rec.original });
     }
   }
   out.relations = parseRelationLines(relationships);

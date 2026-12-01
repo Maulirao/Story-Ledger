@@ -20,6 +20,22 @@ test("cast: field lines apply; people who left the scene are dropped", () => {
     assert.equal(state.cast.Mara.holding, "the letter");
 });
 
+test("cast: a field can omit its colon in a ledger comment", () => {
+    const s = emptyState();
+    s.scene.present = ["Anna"];
+    s.cast.Anna = who({ holding: "a notebook" });
+    const { state, unparsed } = postTurn(s, ch("Cast:\n- Anna: condition flush visible on neck, overwhelmed but steady"), C);
+    assert.deepEqual(unparsed, []);
+    assert.deepEqual(state.cast.Anna, who({ holding: "a notebook", condition: "flush visible on neck, overwhelmed but steady" }));
+});
+
+test("cast: shorthand still requires a known field and a value", () => {
+    const lines = ["Anna: conditioned by practice", "Anna: condition", "Anna: condition :"];
+    const { state, unparsed } = postTurn(emptyState(), ch("Present: Anna\nCast:\n- " + lines.join("\n- ")), C);
+    assert.deepEqual(unparsed, lines.map(line => ({ section: "Cast", line })));
+    assert.deepEqual(state.cast, {});
+});
+
 test("last keeps the newest beats (3 by default)", () => {
     const s = emptyState();
     s.last = ["a", "b"];

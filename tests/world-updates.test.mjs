@@ -4,7 +4,7 @@ import { resolveConfig } from "../src/model/config.js";
 import { emptyState } from "../src/model/state.js";
 import { parseChanges } from "../src/model/changes.js";
 import { renderBlock, parseBlock } from "../src/model/block.js";
-import { postTurn } from "../src/model/turn.js";
+import { postTurn, unreadNotices } from "../src/model/turn.js";
 import { buildTemplate, renderRules, renderStatePrompt } from "../src/model/prompt.js";
 import { emptyNotebook } from "../src/model/notebook.js";
 
@@ -39,12 +39,47 @@ test("update W# under World appends only distinct notes", () => {
     assert.deepEqual(r.state.fate.world[0].updates, ["Friday delivery possible"]);
 });
 
+test("a World update names the missing entry in the notice", () => {
+    const note = "water main repair finished Thursday evening; campus facilities confirmed east gate reopens Friday 6 AM";
+    const line = "update W3: " + note;
+    for (const heading of ["Fate", "World"]) {
+        const body = `${heading}:\n- ${line}`;
+        const active = apply(withWorld({ id: "W3" }), body);
+        assert.deepEqual(active.unparsed, []);
+        assert.deepEqual(active.state.fate.world[0].updates, [note]);
+
+        const state = withWorld();
+        const missing = apply(state, body);
+        assert.deepEqual(unreadNotices(null, missing.unparsed, {}, missing.warnings), [
+            { section: "Fate", line, reason: "No active World entry W3." },
+        ]);
+        assert.deepEqual(missing.state.fate.world, apply(state, "").state.fate.world);
+    }
+});
+
 test("annotated escalation under Fate increases scope and records a development", () => {
     const r = apply(withWorld({ prox: "REGIONAL", reach: 2 }),
         "Fate:\n- escalate W2: other camps now affected by the shortage");
     assert.deepEqual(r.unparsed, []);
     assert.deepEqual([r.state.fate.world[0].prox, r.state.fate.world[0].reach], ["LOCAL", 3]);
     assert.deepEqual(r.state.fate.world[0].updates, ["other camps now affected by the shortage"]);
+});
+
+test("an escalation names the missing World entry in the notice", () => {
+    const note = "clip now on Mina's main account beyond group chat; multiple students in the lecture hall recognizing Anna and Violet from the post in real-time";
+    const line = "escalate W1: " + note;
+    const body = "Fate:\n- " + line;
+
+    const active = apply(withWorld({ id: "W1", prox: "REGIONAL", reach: 2 }), body);
+    assert.deepEqual(active.unparsed, []);
+    assert.deepEqual(active.state.fate.world[0].updates, [note]);
+
+    const s = withWorld();
+    const missing = apply(s, body);
+    assert.deepEqual(unreadNotices(null, missing.unparsed, {}, missing.warnings), [
+        { section: "Fate", line, reason: "No active World entry W1." },
+    ]);
+    assert.deepEqual(missing.state.fate.world, apply(s, "").state.fate.world);
 });
 
 test("escalation at maximum scope still records the annotation; bare commands still work", () => {

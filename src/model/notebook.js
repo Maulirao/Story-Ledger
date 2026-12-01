@@ -14,7 +14,7 @@
 // node (tests/notebook.test.mjs). The glue lives in ./index.js.
 // ──────────────────────────────────────────────────────────────────────────────
 
-import { ledgerLines } from "./normalize.js";
+import { ledgerLines, ledgerCoreField, withCommandColon } from "./normalize.js";
 import { headingOf } from "./headings.js";
 import { isCommandPlaceholder } from "./commands.js";
 
@@ -114,27 +114,27 @@ function legacyNotebook(body) {
     return { now, threads, proposals };
 }
 
-const CORE_FIELD = /^(Now|Present|Public)\s*:\s*(.*)$/i;
-
 /** The comment form's notebook from its normalized records (shared with parseChanges, not re-split). */
 export function notebookFromRecords(records) {
     let nowText = null, current = null;
     const threads = [], proposals = [], unparsed = [];
     for (const rec of records) {
-        const f = rec.text.match(CORE_FIELD);
+        const f = ledgerCoreField(rec, current);
         if (f) {
             if (nowText === null && f[1].toLowerCase() === "now") nowText = f[2].trim();
             current = null;                                // a core field ends the section, as in parseChanges
             continue;                                      // stray one-line fields are not threads
         }
         const h = headingOf(rec);
-        if (h) { current = h.known ? h.name : null; continue; }
+        if (h) { current = h.known ? h.name : true; continue; }
         if (isCommandPlaceholder(rec.text, current === "Threads" ? THREAD_COMMANDS : current === "Proposed rules" ? PROPOSAL_COMMANDS : [])) continue;
         if (current === "Threads") {
             const t = rec.text.replace(/^\[T\]\s*/i, "");
             if (t && !isSkeleton(t)) threads.push(t);
         } else if (current === "Proposed rules") {
-            const p = proposalOf(rec.text);
+            const line = withCommandColon(current, rec.text);
+            if (isCommandPlaceholder(line, PROPOSAL_COMMANDS)) continue;
+            const p = proposalOf(line);
             if (p) proposals.push(p);
             else if (rec.text && !isSkeleton(rec.text) && !NO_PROPOSALS.test(rec.text)) unparsed.push(rec.text);   // skeletons are parseChanges' to report
         }

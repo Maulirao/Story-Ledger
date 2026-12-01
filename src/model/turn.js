@@ -91,7 +91,12 @@ export function postTurn(prev, changes, config, reply = null) {
         for (const line of sec.apply(s, linesUnder(changes, sec.change), ctx)) unparsed.push({ section: sec.change, line });
     }
     for (const sec of on) if (sec.after) sec.after(s, ctx);
-    return { state: s, log: rel.log, unparsed, warnings: ctx.warnings };
+    const originalLine = entry => {
+        const repaired = changes?.repairedLines?.find(candidate => candidate.line === entry.line
+            && (candidate.section === entry.section || (entry.section === "Fate" && candidate.section === "World")));
+        return repaired ? { ...entry, line: repaired.original } : entry;
+    };
+    return { state: s, log: rel.log, unparsed: unparsed.map(originalLine), warnings: ctx.warnings.map(originalLine) };
 }
 
 // a heading's owning switch; core grammars have no section module of their own

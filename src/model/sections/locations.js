@@ -26,6 +26,18 @@ export function setLocation(state, name, place) {
     state.locations[findName(Object.keys(state.locations), name)] = place;
 }
 
+function locationShorthand(line, names) {
+    const text = String(line).trim();
+    const labelled = text.match(/^([^@:]+?)(?:\s*:\s*|\s+)location(?:\s*:\s*|\s+)([^:@\s].*)$/i)
+        || text.match(/^([^@:]+?)\s+(?:at|[—–])\s+([^:@\s].*)$/i);
+    if (labelled) return [findName(names, labelled[1]), labelled[2]];
+    if (/[@:]/.test(text)) return null;
+    const lower = text.toLowerCase();
+    const name = names.find(n => lower === n.toLowerCase() || lower.startsWith(n.toLowerCase() + " "));
+    const place = name && text.slice(name.length).trim();
+    return place && !/^(?:at|location|[—–])$/i.test(place) ? [name, place] : null;
+}
+
 export default {
     key: "locations",
     title: "👤 NPC LOCATIONS",
@@ -51,9 +63,12 @@ export default {
     },
     apply(state, lines, ctx) {
         const normalized = Boolean(ctx && ctx.normalizedChanges);
+        const names = [...new Set([...Object.keys(state.locations), ...state.scene.present,
+            ...Object.keys(state.agendas || {}), ...Object.keys(state.cast || {}), ctx?.userName].filter(Boolean))]
+            .sort((a, b) => b.length - a.length);
         const unparsed = [];
         for (const l of lines) {
-            const hit = locationLine(l, { normalized });
+            const hit = (normalized && !l.includes("@") && locationShorthand(l, names)) || locationLine(l, { normalized });
             if (hit) setLocation(state, hit[0], hit[1]);
             else unparsed.push(normalized ? String(l).trim() : unbullet(l));
         }

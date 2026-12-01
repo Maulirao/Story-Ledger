@@ -53,8 +53,8 @@ const COMMANDS = [
 ];
 
 function progressRecap(line, normalized) {
-    // Bare fractions are a comment shorthand for the parenthesized recap.
-    const bare = normalized && line.match(/^([^:]+?)\s*:\s*("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–]\s*(.+)|(continues\b.*))?$/i);
+    // Comments may use bare fractions, optionally with a progress verb before a quoted task.
+    const bare = normalized && line.match(/^([^:]+?)\s*:\s*(?:progress\s+(?="))?("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–]\s*(.+)|(continues\b.*))?$/i);
     if (bare) {
         if (/^new\b/i.test(bare[2])) return null; // malformed command, not a recap
         const note = bare[5] || bare[6] || bare[7];
@@ -169,6 +169,17 @@ export default {
                 const field = { knows: "aware", fib: "fibs", fibs: "fibs", circle: "circle", body: "body" }[m[2].toLowerCase()];
                 const v = m[3].trim();
                 a[field] = (field === "aware" || field === "fibs") && a[field] ? `${a[field]}; ${v}` : v;
+            } else if (ctx.normalizedChanges && (m = line.match(/^([^:]+?)\s*:\s*progress\s+"([^"]+)"$/i))) {
+                // Without a step count, advance only the named task already in the ledger.
+                const n = findName(Object.keys(state.agendas), m[1]);
+                const a = state.agendas[n];
+                if (!(a?.max > 0) || a.task.toLowerCase() !== m[2].trim().toLowerCase()) {
+                    unparsed.push(line);
+                } else if (!ctx.touched.has(n.toLowerCase()) && a.step < a.max) {
+                    a.step += 1;
+                    delete a.spent;
+                    ctx.touched.add(n.toLowerCase());
+                }
             } else if ((m = progressRecap(line, ctx.normalizedChanges))) {
                 // A task/progress recap is an explicit update; keep its note and do not auto-tick it again.
                 const [n, a] = entry(state, m.name);

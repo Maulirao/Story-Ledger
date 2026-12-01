@@ -208,16 +208,29 @@ export const quotesIn = text => quotesWithPositions(text).map(q => q.text);
 /** A quote reduced to its letters and digits, lower-cased: markdown and quote marks drop out. */
 export const quoteKey = s => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** For each planned quote, in order, the index of the next on-screen quote with the same words, or -1. */
+/**
+ * For each planned quote, the index of the on-screen quote with the same words, or -1. Order is
+ * kept and as many quotes as possible are paired, so a quote that never reaches the screen (a
+ * reply's thinking, a block a regex hides) cannot take the place of a later twin. When a quote
+ * could pair with either of two same-worded planned ones, the later one gets it: hidden thinking
+ * comes before the reply.
+ */
 export function matchQuotes(planned, onScreen) {
-    let from = 0;
-    return planned.map(q => {
-        const k = quoteKey(q);
-        for (let i = from; i < onScreen.length; i++) {
-            if (quoteKey(onScreen[i]) === k) { from = i + 1; return i; }
+    const a = planned.map(quoteKey), b = onScreen.map(quoteKey);
+    // best[i][j]: the most pairs between a[0..i) and b[0..j)
+    const best = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+            best[i][j] = a[i - 1] === b[j - 1] ? best[i - 1][j - 1] + 1 : Math.max(best[i - 1][j], best[i][j - 1]);
         }
-        return -1;
-    });
+    }
+    const out = new Array(a.length).fill(-1);
+    for (let i = a.length, j = b.length; i > 0 && j > 0;) {
+        if (a[i - 1] === b[j - 1]) { out[i - 1] = j - 1; i--; j--; }
+        else if (best[i - 1][j] >= best[i][j - 1]) i--;
+        else j--;
+    }
+    return out;
 }
 
 // ── Tags ────────────────────────────────────────────────────────────────────

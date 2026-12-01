@@ -12,6 +12,41 @@ const C = { ...resolveConfig(), userName: "Jan", sections: {} };
 const ch = body => parseChanges(`<!-- Story_Ledger\n${body}\n-->`);
 const run = (s, body) => postTurn(s, ch(body), { ...C, dice: { fate: { a: 10, b: 1, c: 5 } } });
 
+test("omitted colons still apply typed updates across sections", () => {
+    const s = emptyState();
+    s.fate.world = [{ id: "W1", desc: "a power cut", prox: "REGIONAL", reach: 2, age: 0 }];
+    const r = run(s, [
+        "Now Day 3, 10:00", "Present Anna", "Public yes",
+        "Cast:", "- Anna condition steady, but tense",
+        "Agendas:", "- Anna body bruised wrist", '- Suki new "take notes" 0/3',
+        "Factions:", "- Harbour Guild intel: the mill is closed",
+        "Quests:", "- + Side check the mill", "- Q1 progress found the key",
+        "Inventory:", "- money 50 USD", "- + supply 12 rounds | ammunition",
+        "Physics:", "- Env heavy rain",
+        "Fate:", "- escalate W1 the town has gone dark", "  including the harbour",
+    ].join("\n"));
+    assert.deepEqual(r.unparsed, []);
+    assert.equal(r.state.scene.now, "Day 3, 10:00");
+    assert.equal(r.state.scene.public, true);
+    assert.equal(r.state.cast.Anna.condition, "steady, but tense");
+    assert.equal(r.state.agendas.Anna.body, "bruised wrist");
+    assert.equal(r.state.agendas.Suki.task, "take notes");
+    assert.equal(r.state.factions["Harbour Guild"].intel, "the mill is closed");
+    assert.equal(r.state.quests[0].progress, "found the key");
+    assert.equal(r.state.inv.money.USD, "50");
+    assert.deepEqual(r.state.inv.supplies.I1, { amount: "12", unit: "rounds" });
+    assert.equal(r.state.perTurn.physics.env, "heavy rain");
+    assert.deepEqual(r.state.fate.world[0].updates, ["the town has gone dark including the harbour"]);
+});
+
+test("locations accept omitted delimiters with a named field or a known person", () => {
+    const s = emptyState();
+    s.scene.present = ["Anna", "Anna Lee"];
+    const r = run(s, "Locations\n- anna lee main hall\n- Anna at the library\n- Suki location lecture hall\n- Anna at\n- unknown passage");
+    assert.deepEqual(r.state.locations, { "Anna Lee": "main hall", Anna: "the library", Suki: "lecture hall" });
+    assert.deepEqual(r.unparsed, ["Anna at", "unknown passage"].map(line => ({ section: "Locations", line })));
+});
+
 test("a faction line with several fields, written the way the state shows them, applies", () => {
     const r = run(emptyState(), "Factions:\n- Harbour Guild: intel the tax is coming | state loud, mobilizing | relations the mayor resets the feud");
     assert.deepEqual(r.state.factions["Harbour Guild"], { goal: "", intel: "the tax is coming", fibs: "", state: "loud, mobilizing", conflict: "", relations: "the mayor resets the feud" });

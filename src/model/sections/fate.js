@@ -294,13 +294,19 @@ export default {
                 const what = m[3].trim().replace(/\s*\(Reach\s+\d+\)\s*$/i, "");
                 const desc = m[1] ? `${m[1].trim()} — ${what}` : what;
                 addWorld(fate, state, m[2].toUpperCase(), desc, c, ctx);
-            } else if ((m = line.match(/^update\s+(W\d+)\s*:\s*(\S.*)$/i)) && (item = byId(fate.world, m[1]))) {
-                appendWorldUpdate(item, m[2]);
-            } else if ((m = line.match(/^escalate\s+(W\d+)(?:\s*:\s*(\S.*))?$/i) || closed(line).match(/^escalate\s+(W\d+)$/i))
-                && (item = byId(fate.world, m[1]))) {
-                item.prox = { ELSEWHERE: "REGIONAL", REGIONAL: "LOCAL", LOCAL: "LOCAL" }[item.prox];
-                item.reach = Math.min(3, item.reach + 1);
-                if (m[2]) appendWorldUpdate(item, m[2]);
+            } else if ((m = line.match(/^(update|escalate)\s+(W\d+)\s*:\s*(\S.*)$/i) || closed(line).match(/^(escalate)\s+(W\d+)$/i))) {
+                const [, command, id, annotation] = m;
+                item = byId(fate.world, id);
+                if (!item) {
+                    unparsed.push(line);
+                    ctx.warnings.push({ section: "Fate", line, text: `No active World entry ${id.toUpperCase()}.` });
+                    continue;
+                }
+                if (command.toLowerCase() === "escalate") {
+                    item.prox = { ELSEWHERE: "REGIONAL", REGIONAL: "LOCAL", LOCAL: "LOCAL" }[item.prox];
+                    item.reach = Math.min(3, item.reach + 1);
+                }
+                if (annotation) appendWorldUpdate(item, annotation);
             } else if ((m = line.match(/^land\s+(W\d+)\s*:\s*(.+)$/i)) && (item = byId(fate.world, m[1]))) {
                 fate.world = fate.world.filter(w => w !== item);
                 oweResidue(fate, `${item.id} “${worldHistory(item)}” landed: ${m[2].trim()}`);
