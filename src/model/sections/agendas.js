@@ -11,6 +11,7 @@ import { locationLine, setLocation } from "./locations.js";
 import { commandTemplate } from "../commands.js";
 import { parseStoryTime, elapsedMinutes, parseDuration, formatDuration } from "../storytime.js";
 import { DEFAULT_SECTION_CONFIG, sanitizeAgendaStep } from "../config.js";
+import { normalizeLine } from "../normalize.js";
 
 const FIELDS = ["aware", "fibs", "circle", "body"];
 const blank = () => ({ task: "", step: 0, max: 0, aware: "", fibs: "", circle: "", body: "" });
@@ -26,6 +27,19 @@ const NEW_LINE = /^(.+?)\s*:\s*new\s+"([^"]+)"\s+(\d+)\s*\/\s*(\d+)(?:\s+\([^()]
 // `(Step 1/2)`, or `(Step 1/2 · 20m of 1h)` when the row carries timing: time spent, then the step's length.
 const STEP = /\(\s*Step\s+(\d+)\s*\/\s*(\d+)\s*(?:·\s*(\S+)\s+of\s+(\S+)\s*)?\)/i;
 const stepText = a => `(Step ${a.step}/${a.max}${a.pace ? ` · ${formatDuration(a.spent || 0)} of ${formatDuration(a.pace)}` : ""})`;
+
+function promptBits(a, left = "") {
+    const bits = [a.task ? `${a.task}${a.max ? ` (${a.step}/${a.max}${left})` : ""}` : "no agenda"];
+    for (const k of FIELDS) if (a[k]) bits.push(`${k}: ${a[k]}`);
+    return bits;
+}
+
+function displayRecaps(agendas) {
+    return new Set(Object.entries(agendas).flatMap(([name, a]) => {
+        const bits = promptBits(a);
+        return [bits[0], bits.join(" · ")].map(body => normalizeLine(`${name} — ${body}`).text.toLowerCase());
+    }));
+}
 
 function fieldLine(line, normalized) {
     return line.match(normalized
@@ -124,8 +138,22 @@ export default {
     },
     apply(state, lines, ctx) {
         const unparsed = [];
+        // Recognize copies of the starting snapshot even after other commands change an agenda.
+        const recaps = ctx.normalizedChanges ? displayRecaps(state.agendas) : null;
         for (const raw of lines.flatMap(line => fieldCommands(line, ctx.normalizedChanges))) {
             let line = String(raw).trim();   // parseChanges already removed the list bullet
+            const display = recaps && line.match(/^([^:]+?)\s+(?:(\(off-screen\))\s+)?[—–]\s+(.+)$/i);
+            if (display) {
+                // The remaining time is an estimate from the prompt, not a new clock or task.
+                const body = display[3].replace(/(\(\d+\/\d+), about ([^()]+) left\)(?=\s*(?:·|$))/i,
+                    (whole, progress, duration) => parseDuration(duration) ? `${progress})` : whole);
+                if (recaps.has(`${display[1]} — ${body}`.toLowerCase())) continue;
+                // A mismatched display row must not be mistaken for a person's body/knowledge command.
+                if (display[2] || /\(\d+\s*\/\s*\d+| · (?:aware|fibs|circle|body):/i.test(body)) {
+                    unparsed.push(line);
+                    continue;
+                }
+            }
             // A comment may describe a just-completed task as new "task" → done
             // or new "task" done → effect.
             // Require an explicit completion marker; missing progress alone is not done.
@@ -236,9 +264,7 @@ export default {
                 // about how much story time an off-screen task has left, so the prose can stay consistent with it
                 const left = clock && offScreen(state, n) && a.max > 0 && a.step < a.max
                     ? `, about ${formatDuration((a.max - a.step) * (a.pace || stepMinutesOf(ctx)) - (a.spent || 0))} left` : "";
-                const bits = [a.task ? `${a.task}${a.max ? ` (${a.step}/${a.max}${left})` : ""}` : "no agenda"];
-                for (const k of FIELDS) if (a[k]) bits.push(`${k}: ${a[k]}`);
-                return `- ${n}${offScreen(state, n) ? " (off-screen)" : ""} — ${bits.join(" · ")}`;
+                return `- ${n}${offScreen(state, n) ? " (off-screen)" : ""} — ${promptBits(a, left).join(" · ")}`;
             });
         return rows.length ? ["Agendas:", ...rows].join("\n") : "";
     },

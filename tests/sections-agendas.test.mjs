@@ -353,6 +353,41 @@ test("the model is shown about how much story time an off-screen task has left",
     assert.match(shown(), /- Ana \(off-screen\) — mend the nets \(1\/3\)/);
 });
 
+test("copied agenda display rows leave the story clock in charge of progress", () => {
+    const s = at("Day 4 — 18:00", {
+        Kate: agenda("cook dinner with Jake, pick Saturday outfit", 1, 2, { pace: 60, spent: 4, body: "apron" }),
+        Darlene: agenda("feed cat, watch Thursday night TV", 2, 3, { pace: 60, spent: 4 }),
+        Hendricks: agenda("grade lit midterm stack", 2, 3, { pace: 30, spent: 17 }),
+    });
+    const r = postTurn(s, ch(`Now: Day 4 — 18:15
+Agendas:
+- Kate (off-screen) — cook dinner with Jake, pick Saturday outfit (1/2, about 56m left)
+- Darlene (off-screen) — feed cat, watch Thursday night TV (2/3, about 56m left)
+- Hendricks (off-screen) — grade lit midterm stack (2/3, about 13m left)`), C);
+    assert.deepEqual(r.unparsed, []);
+    assert.deepEqual(r.state.agendas, {
+        Kate: { ...s.agendas.Kate, spent: 19 },
+        Darlene: { ...s.agendas.Darlene, spent: 19 },
+        Hendricks: agenda("grade lit midterm stack", 3, 3, { pace: 30 }),
+    });
+});
+
+test("copied display rows cannot override an agenda command or invent an NPC", () => {
+    const s = at("Day 4 — 18:00", { Kate: agenda("cook dinner", 1, 2, { pace: 60, spent: 4, body: "apron" }) });
+    const bad = [
+        "Unknown (off-screen) — cook dinner (1/2, about 56m left) · body: apron",
+        "Kate (off-screen) — cook dinner (3/2, about 56m left)",
+        "Kate (off-screen) — cook dinner (1/2, about nonsense left)",
+    ];
+    const r = postTurn(s, ch(`Now: Day 4 — 18:15
+Agendas:
+- Kate: new "pick outfit" 0/2
+- Kate (off-screen) — cook dinner (1/2, about 41m left) · body: apron
+${bad.map(line => `- ${line}`).join("\n")}`), C);
+    assert.deepEqual(r.unparsed, bad.map(line => ({ section: "Agendas", line })));
+    assert.deepEqual(r.state.agendas, { Kate: agenda("pick outfit", 0, 2, { body: "apron" }) });
+});
+
 test("the rules and the template teach takes, with the configured slice", () => {
     assert.match(renderRules(C), /advance with the story's clock, not with each reply/);
     assert.match(renderRules(C), /each step is about 30m of story time/);

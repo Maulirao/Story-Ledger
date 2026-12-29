@@ -47,6 +47,32 @@ test("unknown event labels and missing aftermath still report instead of inventi
     }
 });
 
+test("a skipped or discarded selected World Sim event is informational", () => {
+    const s = emptyState();
+    s.fate.owed = ["unrelated debt"];
+    s.fate.residue = ["previous aftermath"];
+    const expected = postTurn(s, null, C).state;
+    for (const heading of ["Fate", "World"]) {
+        const r = run(s, `${heading}:\n- World GOOD NEWS skipped — intimate scene, discarded per rules`);
+        assert.deepEqual(r.unparsed, []);
+        assert.deepEqual(r.state, expected);
+        const weighted = { ...C, fudges: { source: "WEIGHTED" } };
+        const discarded = run(s, `${heading}:\n- World GOOD NEWS discarded`, weighted);
+        assert.deepEqual(discarded.unparsed, []);
+        assert.deepEqual(discarded.state, postTurn(s, null, weighted).state);
+    }
+});
+
+test("skip reports for unknown or different World Sim events remain unread", () => {
+    const lines = ["World UNKNOWN skipped", "World BAD NEWS discarded", "World GOOD NEWS skipped —"];
+    const r = run(emptyState(), `Fate:\n${lines.map(line => `- ${line}`).join("\n")}`);
+    assert.deepEqual(r.unparsed, lines.map(line => ({ section: "Fate", line })));
+    assert.deepEqual(r.state, postTurn(emptyState(), null, C).state);
+    const line = "World GOOD NEWS skipped";
+    const tagged = postTurn(emptyState(), parseChanges(`<Story_Ledger>\nFate:\n- ${line}\n</Story_Ledger>`), C);
+    assert.deepEqual(tagged.unparsed, [{ section: "Fate", line }]);
+});
+
 test("BACKGROUND_INCIDENT saves reported aftermath independently of the rolled event", () => {
     const aftermath = "the town barricade truck rolling past the dealer lot, cones dropped on the shoulder, holiday prep visible and unremarked";
     for (const heading of ["Fate", "World"]) {

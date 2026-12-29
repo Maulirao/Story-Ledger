@@ -230,6 +230,11 @@ export default {
         const closed = ctx.normalizedChanges ? closedForm : s => s;
         for (const record of records) {
             const line = String(record.line).trim();
+            const skipped = ctx.normalizedChanges && closed(line).match(/^World\s+(.+?)\s+(?:skipped|discarded)(?:\s*[:—–-]\s*\S.*)?$/i);
+            if (skipped && skipped[1].toLowerCase() === ctx.turn.worldsim?.name?.toLowerCase()) {
+                // A skipped event has no aftermath to record, and the selected roll still stands.
+                continue;
+            }
             const consequence = line.match(/^World\s+(CONSEQUENCE|BACKGROUND_INCIDENT|GOSSIP_SURGE)\s+landed\s+as\s+(\S.*)$/i);
             if (consequence && (consequence[1].toUpperCase() === "CONSEQUENCE" || ctx.normalizedChanges)) {
                 // Generic story aftermath, independent of the rolled World Sim event and its source.

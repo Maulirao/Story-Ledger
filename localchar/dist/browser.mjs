@@ -602,6 +602,17 @@ var stepMinutesOf = (ctx) => sanitizeAgendaStep(ctx?.config?.sectionConfig?.agen
 var NEW_LINE = /^(.+?)\s*:\s*new\s+"([^"]+)"\s+(\d+)\s*\/\s*(\d+)(?:\s+\([^()]+\))?\s*(?:,?\s*\btakes?\s+([^@]+?)\s*)?(?:@\s*(.+?))?(?:\s*,?\s*\btakes?\s+(.+?))?\s*$/i;
 var STEP = /\(\s*Step\s+(\d+)\s*\/\s*(\d+)\s*(?:·\s*(\S+)\s+of\s+(\S+)\s*)?\)/i;
 var stepText = (a) => `(Step ${a.step}/${a.max}${a.pace ? ` · ${formatDuration(a.spent || 0)} of ${formatDuration(a.pace)}` : ""})`;
+function promptBits(a, left = "") {
+  const bits = [a.task ? `${a.task}${a.max ? ` (${a.step}/${a.max}${left})` : ""}` : "no agenda"];
+  for (const k of FIELDS2) if (a[k]) bits.push(`${k}: ${a[k]}`);
+  return bits;
+}
+function displayRecaps(agendas2) {
+  return new Set(Object.entries(agendas2).flatMap(([name, a]) => {
+    const bits = promptBits(a);
+    return [bits[0], bits.join(" · ")].map((body) => normalizeLine(`${name} — ${body}`).text.toLowerCase());
+  }));
+}
 function fieldLine(line, normalized) {
   return line.match(normalized ? /^(.+?)(?:\s*:\s*|\s+)(knows|fibs?|circle|body)\s*:\s*(.+)$/i : /^(.+?)\s+(knows|fibs?|circle|body)\s*:\s*(.+)$/i);
 }
@@ -681,8 +692,21 @@ var agendas_default = {
   },
   apply(state, lines2, ctx) {
     const unparsed = [];
+    const recaps = ctx.normalizedChanges ? displayRecaps(state.agendas) : null;
     for (const raw of lines2.flatMap((line) => fieldCommands(line, ctx.normalizedChanges))) {
       let line = String(raw).trim();
+      const display = recaps && line.match(/^([^:]+?)\s+(?:(\(off-screen\))\s+)?[—–]\s+(.+)$/i);
+      if (display) {
+        const body = display[3].replace(
+          /(\(\d+\/\d+), about ([^()]+) left\)(?=\s*(?:·|$))/i,
+          (whole, progress, duration) => parseDuration(duration) ? `${progress})` : whole
+        );
+        if (recaps.has(`${display[1]} — ${body}`.toLowerCase())) continue;
+        if (display[2] || /\(\d+\s*\/\s*\d+| · (?:aware|fibs|circle|body):/i.test(body)) {
+          unparsed.push(line);
+          continue;
+        }
+      }
       if (ctx.normalizedChanges) {
         const completed = line.match(/^(.+?)\s*:\s*new\s+"([^"\s][^"]*)"\s*(?:→\s*done\s*(?:;\s*(\S.*))?|done\s*(?:→\s*(\S.*))?)$/i);
         if (completed) {
@@ -781,9 +805,7 @@ var agendas_default = {
     const clock2 = parseStoryTime(state.scene.now) !== null;
     const rows = Object.entries(value2).sort(([a], [b]) => offScreen(state, b) - offScreen(state, a)).map(([n, a]) => {
       const left = clock2 && offScreen(state, n) && a.max > 0 && a.step < a.max ? `, about ${formatDuration((a.max - a.step) * (a.pace || stepMinutesOf(ctx)) - (a.spent || 0))} left` : "";
-      const bits = [a.task ? `${a.task}${a.max ? ` (${a.step}/${a.max}${left})` : ""}` : "no agenda"];
-      for (const k of FIELDS2) if (a[k]) bits.push(`${k}: ${a[k]}`);
-      return `- ${n}${offScreen(state, n) ? " (off-screen)" : ""} — ${bits.join(" · ")}`;
+      return `- ${n}${offScreen(state, n) ? " (off-screen)" : ""} — ${promptBits(a, left).join(" · ")}`;
     });
     return rows.length ? ["Agendas:", ...rows].join("\n") : "";
   },
@@ -2593,6 +2615,10 @@ var fate_default = {
     const closed = ctx.normalizedChanges ? closedForm : (s) => s;
     for (const record of records) {
       const line = String(record.line).trim();
+      const skipped = ctx.normalizedChanges && closed(line).match(/^World\s+(.+?)\s+(?:skipped|discarded)(?:\s*[:—–-]\s*\S.*)?$/i);
+      if (skipped && skipped[1].toLowerCase() === ctx.turn.worldsim?.name?.toLowerCase()) {
+        continue;
+      }
       const consequence = line.match(/^World\s+(CONSEQUENCE|BACKGROUND_INCIDENT|GOSSIP_SURGE)\s+landed\s+as\s+(\S.*)$/i);
       if (consequence && (consequence[1].toUpperCase() === "CONSEQUENCE" || ctx.normalizedChanges)) {
         appendResidue(fate2, `${consequence[1].toUpperCase()} — ${consequence[2].trim()}`, ctx);
