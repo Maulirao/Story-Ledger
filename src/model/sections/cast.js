@@ -20,6 +20,28 @@ const COMMANDS = [
     { id: "cast.condition", form: "Name: condition: text", example: "Mara: condition: shivering", keywords: ["condition"] },
 ];
 
+// Some replies describe a person's physical state in comma-separated phrases.
+// Recognize clear cues and keep continuation phrases with their preceding field.
+function summaryFields(text) {
+    const updates = {};
+    let current = null;
+    for (const fragment of text.split(",")) {
+        const part = fragment.trim();
+        if (!part || /^[^:]+:/.test(part)) return null;
+        const item = part.match(/^(?:still\s+)?(holding|carrying|wearing)\s+(.+)$/i);
+        let field = null, value = part;
+        if (item) {
+            field = item[1].toLowerCase() === "wearing" ? "wearing" : "holding";
+            value = item[2];
+        } else if (/^(?:(?:still|now)\s+)?(?:standing|sitting|seated|lying|kneeling|leaning|crouching|squatting)\b/i.test(part)) field = "position";
+        else if (/^(?:(?:still|now)\s+)?(?:flushed|blushing|smiling|shivering|trembling|sweating|breathless|exhausted|tired|injured|wet|drenched|hungry)\b/i.test(part)) field = "condition";
+        if (field) current = field;
+        if (!current) return null;
+        updates[current] = updates[current] ? `${updates[current]}, ${value}` : value;
+    }
+    return updates;
+}
+
 export default {
     key: "cast",
     title: "👥 SCENE CAST",
@@ -43,15 +65,19 @@ export default {
         }
         return { value, errors };
     },
-    apply(state, lines) {
+    apply(state, lines, ctx) {
         const unparsed = [];
         for (const raw of lines) {
             const line = String(raw).trim();
-            const m = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
+            const typed = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
+            const m = typed || line.match(/^(.+?)\s*:\s*(.+)$/);
             if (!m) { unparsed.push(line); continue; }
             const n = findName([...Object.keys(state.cast), ...state.scene.present], m[1]);
+            const fields = typed ? { [typed[2].toLowerCase()]: typed[3].trim() }
+                : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]);
+            if (!fields) { unparsed.push(line); continue; }
             state.cast[n] = state.cast[n] || blank();
-            state.cast[n][m[2].toLowerCase()] = m[3].trim();
+            Object.assign(state.cast[n], fields);
         }
         return unparsed;
     },

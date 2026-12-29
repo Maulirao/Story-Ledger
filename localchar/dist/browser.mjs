@@ -126,6 +126,25 @@ var COMMANDS = [
   { id: "cast.holding", form: "Name: holding: text", example: "Mara: holding: a brass key", keywords: ["holding"] },
   { id: "cast.condition", form: "Name: condition: text", example: "Mara: condition: shivering", keywords: ["condition"] }
 ];
+function summaryFields(text) {
+  const updates = {};
+  let current = null;
+  for (const fragment of text.split(",")) {
+    const part = fragment.trim();
+    if (!part || /^[^:]+:/.test(part)) return null;
+    const item = part.match(/^(?:still\s+)?(holding|carrying|wearing)\s+(.+)$/i);
+    let field3 = null, value2 = part;
+    if (item) {
+      field3 = item[1].toLowerCase() === "wearing" ? "wearing" : "holding";
+      value2 = item[2];
+    } else if (/^(?:(?:still|now)\s+)?(?:standing|sitting|seated|lying|kneeling|leaning|crouching|squatting)\b/i.test(part)) field3 = "position";
+    else if (/^(?:(?:still|now)\s+)?(?:flushed|blushing|smiling|shivering|trembling|sweating|breathless|exhausted|tired|injured|wet|drenched|hungry)\b/i.test(part)) field3 = "condition";
+    if (field3) current = field3;
+    if (!current) return null;
+    updates[current] = updates[current] ? `${updates[current]}, ${value2}` : value2;
+  }
+  return updates;
+}
 var cast_default = {
   key: "cast",
   title: "👥 SCENE CAST",
@@ -149,18 +168,24 @@ var cast_default = {
     }
     return { value: value2, errors };
   },
-  apply(state, lines2) {
+  apply(state, lines2, ctx) {
     const unparsed = [];
     for (const raw of lines2) {
       const line = String(raw).trim();
-      const m = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
+      const typed = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
+      const m = typed || line.match(/^(.+?)\s*:\s*(.+)$/);
       if (!m) {
         unparsed.push(line);
         continue;
       }
       const n = findName([...Object.keys(state.cast), ...state.scene.present], m[1]);
+      const fields = typed ? { [typed[2].toLowerCase()]: typed[3].trim() } : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]);
+      if (!fields) {
+        unparsed.push(line);
+        continue;
+      }
       state.cast[n] = state.cast[n] || blank();
-      state.cast[n][m[2].toLowerCase()] = m[3].trim();
+      Object.assign(state.cast[n], fields);
     }
     return unparsed;
   },
@@ -3878,6 +3903,17 @@ function parseComment(records) {
   return out;
 }
 function readThread(out, rec) {
+  const progress = /^\[T\]\s+(.+?)\s+[—–-]\s+((?:in progress|ongoing|still open|pending)\b.*)$/i;
+  const recap = rec.text.match(progress);
+  if (recap && !isSkeleton2(recap[1])) {
+    (out.threadProgress ??= []).push({
+      title: recap[1],
+      rawTitle: rec.unfolded.match(progress)[1],
+      text: rec.unfolded.replace(/^\[T\]\s+/i, ""),
+      line: rec.text
+    });
+    return;
+  }
   const re = rec.bulleted ? /^([+-])\s*(?:\[T\]\s*)?(.+)$/i : /^([+-])\s*\[T\]\s*(.+)$/i;
   const m = rec.text.match(re);
   const text = m && m[2].trim();

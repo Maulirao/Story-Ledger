@@ -12,6 +12,49 @@ const C = { ...resolveConfig(), userName: "Jan", sections: {} };
 const ch = body => parseChanges(`<!-- Story_Ledger\n${body}\n-->`);
 const run = (s, body) => postTurn(s, ch(body), { ...C, dice: { fate: { a: 10, b: 1, c: 5 } } });
 
+test("the screenshot's thread progress and cast recap apply together", () => {
+    const s = emptyState();
+    s.threads = ["Gas station snack stop", "Call home"];
+    s.scene.present = ["Chloe", "Chris"];
+    s.cast.Chloe = { position: "being carried", wearing: "a blue sweater", holding: "", condition: "nervous" };
+    const progress = "Gas station snack stop — in progress, slushies acquired, snack grab pending";
+    const body = `Threads:\n- [T] ${progress}\nCast:\n- Chloe: standing on her own feet now, still in Chris's arms loosely, holding green slushie cup, flushed brave, smiling`;
+    const changes = ch(body);
+    const r = run(s, body);
+    assert.deepEqual(changes.unparsed, []);
+    assert.deepEqual(r.unparsed, []);
+    assert.deepEqual(r.state.threads, [progress, "Call home"]);
+    assert.deepEqual(r.state.cast.Chloe, {
+        position: "standing on her own feet now, still in Chris's arms loosely",
+        wearing: "a blue sweater",
+        holding: "green slushie cup",
+        condition: "flushed brave, smiling",
+    });
+    const repeated = run(r.state, body);
+    assert.deepEqual(repeated.state.threads, r.state.threads);
+    assert.deepEqual(repeated.state.cast, r.state.cast);
+    const back = parseBlock(renderBlock(r.state, { rules: [], config: C, sections: {} }), { config: C });
+    assert.deepEqual(back.state.threads, r.state.threads);
+    assert.deepEqual(back.state.cast, r.state.cast);
+});
+
+test("explicit open thread recaps can introduce or update threads, but ambiguous titles stay unread", () => {
+    const s = emptyState();
+    s.threads = ["Call home — pending", "Visit the mill — pending first visit", "Visit the mill — pending another visit"];
+    const r = run(s, "Threads:\n- [T] Call home — in progress, dialing\n- [T] Buy snacks — pending\n- [T] Visit the mill — ongoing");
+    assert.deepEqual(r.state.threads, ["Call home — in progress, dialing", ...s.threads.slice(1), "Buy snacks — pending"]);
+    assert.deepEqual(r.unparsed, [{ section: "Threads", line: "[T] Visit the mill — ongoing" }]);
+    assert.deepEqual(s.threads, ["Call home — pending", "Visit the mill — pending first visit", "Visit the mill — pending another visit"]);
+});
+
+test("thread recaps keep dashes in titles and prefer the original spelling of quoted titles", () => {
+    const s = emptyState();
+    s.threads = ['Call "Ana" — at home — pending', 'Call “Ana” — at home — pending'];
+    const r = run(s, "Threads:\n- [T] Call “Ana” — at home — in progress");
+    assert.deepEqual(r.unparsed, []);
+    assert.deepEqual(r.state.threads, [s.threads[0], 'Call “Ana” — at home — in progress']);
+});
+
 test("omitted colons still apply typed updates across sections", () => {
     const s = emptyState();
     s.fate.world = [{ id: "W1", desc: "a power cut", prox: "REGIONAL", reach: 2, age: 0 }];

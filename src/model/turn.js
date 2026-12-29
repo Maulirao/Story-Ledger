@@ -14,6 +14,7 @@ import { importFromLegacyNotebook, notebookBody, parseNotebookBlock } from "./no
 import { parseChanges } from "./changes.js";
 import { importForeign } from "./import/index.js";
 import { nameMatches } from "./text.js";
+import { foldQuotes } from "./normalize.js";
 import { DEFAULT_SECTION_CONFIG } from "./config.js";
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -43,6 +44,22 @@ function removeThreads(threads, remove, rawRemove) {
     return threads.filter((t, i) => !gone.has(i));
 }
 
+// A recap can update a uniquely named open thread. A new title is an open thread,
+// but two existing threads with the same title need an explicit signed update.
+function applyThreadProgress(threads, updates, unparsed) {
+    for (const update of updates) {
+        if (threads.some(t => key(t) === key(update.text))) continue;
+        const titles = threads.map(t => {
+            const separator = [...t.matchAll(/\s+[—–-]\s+/g)].find(m => key(foldQuotes(t.slice(0, m.index))) === key(update.title));
+            return separator ? t.slice(0, separator.index) : t;
+        });
+        const matches = nameMatches(titles, update.title, update.rawTitle);
+        if (matches.length === 1) threads[matches[0]] = update.text;
+        else if (titles.some(t => key(foldQuotes(t)) === key(update.title))) unparsed.push({ section: "Threads", line: update.line });
+        else threads.push(update.text);
+    }
+}
+
 /** The context every section hook receives. */
 export function sectionContext(state, prevPresent, config, prevNow = "", changes = null, reply = null) {
     return {
@@ -64,6 +81,7 @@ export function sectionContext(state, prevPresent, config, prevNow = "", changes
  */
 export function postTurn(prev, changes, config, reply = null) {
     const s = clone(prev);
+    const unparsed = [];
     // a switched-off section ignores its lines (Present stays while a section needs it)
     const coreOn = k => (config.sections || {})[k] !== false;
     if (changes) {
@@ -73,6 +91,7 @@ export function postTurn(prev, changes, config, reply = null) {
         if (coreOn("notebook")) {
             s.threads = removeThreads(s.threads, changes.threads.remove, changes.rawThreads && changes.rawThreads.remove);
             for (const t of changes.threads.add) if (!s.threads.some(x => key(x) === key(t))) s.threads.push(t);
+            applyThreadProgress(s.threads, changes.threadProgress || [], unparsed);
         }
     }
     const present = [...new Set([...s.scene.present, ...(config.userName ? [config.userName] : [])])];
@@ -82,7 +101,6 @@ export function postTurn(prev, changes, config, reply = null) {
     s.rel = { pairs: rel.state.pairs, selves: rel.state.selves, awaiting: rel.state.awaiting, ...(rel.state.pending?.length ? { pending: rel.state.pending } : {}) };
     s.perTurn = {};
     const ctx = sectionContext(s, prev.scene.present, config, prev.scene.now, changes, reply);
-    const unparsed = [];
     const on = enabledSections(config.sections);
     for (const sec of on) if (sec.decide) ctx.turn[sec.key] = sec.decide(prev, ctx);
     for (const sec of on) {
