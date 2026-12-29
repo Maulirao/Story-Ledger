@@ -16,8 +16,8 @@ test("colourPieces lists only the colour pieces that are on", () => {
 });
 
 test("isColourScript knows every family's colour regexes and nothing else", () => {
-    for (const n of ["Shout Dialogue Regex", "SillyTavern Universal Dialogue Colorizer", "AA Dialogue – Color", "[FF history] Whisper Dialogue Regex", " Sola Voice: Kinetic Tilt "]) assert.ok(isColourScript(n), n);
-    for (const n of ["FF5 UI - Menu Teal", "Hapuppy Hide Thoughts", ""]) assert.ok(!isColourScript(n), n);
+    for (const n of ["Shout Dialogue Regex", "SillyTavern Universal Dialogue Colorizer", "AA Dialogue – Color", "[FF history] Whisper Dialogue Regex", " Sola Voice: Kinetic Tilt ", "[Sola history] Sola Voice: Fallback Tone Whisper", "[Sola history] Sola Voice: Fallback Tag Close"]) assert.ok(isColourScript(n), n);
+    for (const n of ["FF5 UI - Menu Teal", "Hapuppy Hide Thoughts", "[Sola history] Sola Scene: Header", "[Sola history] Sola Gradient: Dusk", ""]) assert.ok(!isColourScript(n), n);
 });
 
 test("Sola V4's colour prompt is found and its gradient prompt is left alone", () => {

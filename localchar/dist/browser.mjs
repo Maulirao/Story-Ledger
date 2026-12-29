@@ -5709,6 +5709,45 @@ function paintVoices(el, rawText, list, options = {}) {
   }
 }
 
+// src/model/preset-colours.js
+var COLOUR_PROMPTS = /* @__PURE__ */ new Set([
+  "🌈 Colored Dialogue 2.0 VN🖍️",
+  "🌈 Colored Dialogue VN🖍️ copy",
+  "🌈 Colored Dialogue VN🖍️",
+  "🌈 Colored Dialogue",
+  "[Module] Default Voice: NPC Dialogue Colors (Pick 1)🎨",
+  "[PICK 1: ↓] NPC Dialogue Colors 🎨"
+]);
+var FF5 = ["Tremble Dialogue Regex", "Measured Dialogue Regex", "Whisper Dialogue Regex", "Shout Dialogue Regex", "FF5 - Universal Dialogue Colorizer"];
+var SOLA_V4 = /^\d{2}\.\d{2}[a-z]?\s+(?:(?:Voice|Tone|Voice Kinetic):|HTML Font Tag Remover\s*$)/;
+var COLOUR_REGEX = /* @__PURE__ */ new Set([
+  ...FF5,
+  ...FF5.map((n) => `[FF history] ${n}`),
+  "SillyTavern Tremble Dialogue Regex",
+  "SillyTavern Measured Dialogue Regex",
+  "SillyTavern Whisper Dialogue Regex",
+  "SillyTavern Shout Dialogue Regex",
+  "SillyTavern Universal Dialogue Colorizer",
+  "AA Dialogue – Tremble",
+  "AA Dialogue – Measured",
+  "AA Dialogue – Whisper",
+  "AA Dialogue – Shout",
+  "AA Dialogue – Color"
+]);
+function isColourScript(name) {
+  const n = String(name ?? "").trim().replace(/^\[Sola history\]\s+/, "");
+  return COLOUR_REGEX.has(n) || n.startsWith("Sola Voice:") || SOLA_V4.test(n);
+}
+function colourPieces({ prompts = [], order = [], presetRegex = [], globalRegex = [] }) {
+  const on = new Set((order || []).flatMap((o) => o.order || []).filter((e) => e.enabled).map((e) => e.identifier));
+  const live = (scripts) => (scripts || []).filter((s) => isColourScript(s.scriptName) && !s.disabled).map((s) => s.scriptName);
+  return {
+    prompts: (prompts || []).filter((p) => COLOUR_PROMPTS.has(String(p.name ?? "").trim()) && on.has(p.identifier)).map((p) => ({ identifier: p.identifier, name: p.name })),
+    presetRegex: live(presetRegex),
+    globalRegex: live(globalRegex)
+  };
+}
+
 // localchar/st-chat.mjs
 function toStChat(history, { userName = "", charName = "" } = {}) {
   return (history || []).map((m) => {
@@ -6210,11 +6249,38 @@ ${body}`) : true);
   }
   let settingsLoaded = false;
   let settingsLoading = null;
+  let checkingColours = false;
+  let checkAgain = false;
+  async function checkPresetColours() {
+    if (disposed || !settingsLoaded || !settings.enabled || settings.sections.voices === false) return;
+    const preset = host.chat.preset?.();
+    if (!preset || !host.chat.disablePresetRegexes) return;
+    if (checkingColours) {
+      checkAgain = true;
+      return;
+    }
+    const { presetRegex } = colourPieces({ presetRegex: preset.regex_scripts });
+    if (!presetRegex.length) return;
+    checkingColours = true;
+    try {
+      const disabled = await host.chat.disablePresetRegexes(preset.revision_id, presetRegex);
+      if (disabled && !disposed) host.notify("info", `Disabled ${disabled} legacy dialogue regexes in ${preset.name || "the active preset"}.`, TITLE2);
+    } catch (error) {
+      if (!disposed) host.notify("warning", `Could not disable the preset's dialogue regexes: ${error?.message || error}`, TITLE2);
+    } finally {
+      checkingColours = false;
+      if (checkAgain) {
+        checkAgain = false;
+        void checkPresetColours();
+      }
+    }
+  }
   function loadSettings() {
     settingsLoading ??= host.settings.get().then((raw) => {
       settings = normalizeSettings(raw);
       settingsLoaded = true;
       refreshDecorations();
+      void checkPresetColours();
     }).catch((error) => {
       settingsLoading = null;
       throw error;
@@ -6226,6 +6292,7 @@ ${body}`) : true);
     settings = normalizeSettings(next);
     await host.settings.set(settings);
     refreshDecorations();
+    void checkPresetColours();
   }
   const panelArgs = (body) => ({ host, body, ready: loadSettings, getSettings: () => settings, setSettings, voicesChanged: refreshVoices });
   function openPanel(startTab = "rules") {
@@ -6235,6 +6302,7 @@ ${body}`) : true);
   const offFilter = host.streamingFilter((text) => settings.enabled ? hideStreamingComment(text) : text);
   const offMenu = host.addChatMenuItem("Story Ledger", () => openPanel("rules"));
   const offPage = host.settingsPanel((body) => mountLedger({ ...panelArgs(body), fixedTab: "settings" }));
+  const offPreset = host.chat.onPresetChanged?.(checkPresetColours) ?? noop;
   loadSettings().catch(noop);
   refreshVoices();
   ensureMindFilter(globalThis.document);
@@ -6244,6 +6312,7 @@ ${body}`) : true);
     offFilter();
     offMenu();
     offPage();
+    offPreset();
   };
 }
 export {

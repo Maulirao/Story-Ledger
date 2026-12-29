@@ -13,6 +13,7 @@ import * as solaTheme from "../src/ui/themes/sola.js";
 import * as meguminTheme from "../src/ui/themes/megumin.js";
 import { undecorate } from "../src/ui/themes/common.js";
 import { paintVoices, unpaintVoices, ensureMindFilter } from "../src/ui/voices-paint.js";
+import { colourPieces } from "../src/model/preset-colours.js";
 import { mountLedger } from "./panel.mjs";
 
 const THEMES = { frankenstein: frankensteinTheme, sola: solaTheme, megumin: meguminTheme };
@@ -199,9 +200,33 @@ export default function register(host) {
     // them back over the reader's settings.
     let settingsLoaded = false;
     let settingsLoading = null;
+    let checkingColours = false;
+    let checkAgain = false;
+
+    // Preset regexes run before our rendered-message hook. Turn off known competing
+    // dialogue renderers in the bound preset, so their markup cannot leak into narration.
+    async function checkPresetColours() {
+        if (disposed || !settingsLoaded || !settings.enabled || settings.sections.voices === false) return;
+        const preset = host.chat.preset?.();
+        if (!preset || !host.chat.disablePresetRegexes) return;
+        if (checkingColours) { checkAgain = true; return; }
+        const { presetRegex } = colourPieces({ presetRegex: preset.regex_scripts });
+        if (!presetRegex.length) return;
+        checkingColours = true;
+        try {
+            const disabled = await host.chat.disablePresetRegexes(preset.revision_id, presetRegex);
+            if (disabled && !disposed) host.notify("info", `Disabled ${disabled} legacy dialogue regexes in ${preset.name || "the active preset"}.`, TITLE);
+        } catch (error) {
+            if (!disposed) host.notify("warning", `Could not disable the preset's dialogue regexes: ${error?.message || error}`, TITLE);
+        } finally {
+            checkingColours = false;
+            if (checkAgain) { checkAgain = false; void checkPresetColours(); }
+        }
+    }
+
     function loadSettings() {
         settingsLoading ??= host.settings.get()
-            .then(raw => { settings = core.normalizeSettings(raw); settingsLoaded = true; refreshDecorations(); })
+            .then(raw => { settings = core.normalizeSettings(raw); settingsLoaded = true; refreshDecorations(); void checkPresetColours(); })
             .catch(error => { settingsLoading = null; throw error; });
         return settingsLoading;
     }
@@ -211,6 +236,7 @@ export default function register(host) {
         settings = core.normalizeSettings(next);
         await host.settings.set(settings);
         refreshDecorations();
+        void checkPresetColours();
     }
 
     const panelArgs = body => ({ host, body, ready: loadSettings, getSettings: () => settings, setSettings, voicesChanged: refreshVoices });
@@ -222,6 +248,7 @@ export default function register(host) {
     const offFilter = host.streamingFilter(text => (settings.enabled ? hideStreamingComment(text) : text));
     const offMenu = host.addChatMenuItem("Story Ledger", () => openPanel("rules"));
     const offPage = host.settingsPanel(body => mountLedger({ ...panelArgs(body), fixedTab: "settings" }));
+    const offPreset = host.chat.onPresetChanged?.(checkPresetColours) ?? noop;
 
     loadSettings().catch(noop);
     refreshVoices();
@@ -233,5 +260,6 @@ export default function register(host) {
         offFilter();
         offMenu();
         offPage();
+        offPreset();
     };
 }

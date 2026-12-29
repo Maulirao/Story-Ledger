@@ -48,6 +48,53 @@ test("register wires all hooks and dispose removes them", async () => {
     assert.deepEqual([...new Set(log.offs)].sort(), ["filter", "hook", "menu", "settings-page"]);
 });
 
+test("LocalChar disables conflicting preset regexes after reading settings and when the active preset changes", async () => {
+    const { host, log } = fakeHost();
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    const legacy = "[Sola history] Sola Voice: Fallback Tone Whisper";
+    let preset = { revision_id: "p1", name: "FF", regex_scripts: [
+        { scriptName: legacy }, { scriptName: "[Sola history] Sola Scene: Header" },
+        { scriptName: "Sola Voice: Amber", disabled: true },
+    ] };
+    const calls = [];
+    let changed;
+    host.chat.preset = () => preset;
+    host.chat.onPresetChanged = fn => { changed = fn; return () => { changed = null; }; };
+    host.chat.disablePresetRegexes = async (id, names) => {
+        calls.push([id, names]);
+        preset.regex_scripts.forEach(rule => { if (names.includes(rule.scriptName)) rule.disabled = true; });
+        changed();
+        return names.length;
+    };
+    const dispose = register(host);
+    assert.deepEqual(calls, [], "wait for saved settings");
+    await tick();
+    assert.deepEqual(calls, [["p1", [legacy]]]);
+    assert.equal(log.notices[0].kind, "info");
+    changed();
+    await tick();
+    assert.equal(calls.length, 1, "already disabled");
+    preset = { revision_id: "p2", regex_scripts: [{ scriptName: "Sola Voice: Coral" }] };
+    changed();
+    await tick();
+    assert.deepEqual(calls[1], ["p2", ["Sola Voice: Coral"]]);
+    dispose();
+    assert.equal(changed, null);
+});
+
+test("LocalChar leaves the preset alone when Story Ledger or Voices is off", async () => {
+    for (const settings of [{ enabled: false }, { sections: { voices: false } }]) {
+        const { host } = fakeHost({ settings });
+        let calls = 0;
+        host.chat.preset = () => ({ revision_id: "p1", regex_scripts: [{ scriptName: "Sola Voice: Amber" }] });
+        host.chat.disablePresetRegexes = async () => { calls += 1; };
+        const dispose = register(host);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(calls, 0);
+        dispose();
+    }
+});
+
 test("the menu item opens the panel", async () => {
     const { host, log } = fakeHost();
     register(host);

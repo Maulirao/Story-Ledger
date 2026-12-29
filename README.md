@@ -287,6 +287,10 @@ only acts on chats that are bound to an ST-compatible preset (the chat menu entr
 native chats never see it. To bring a SillyTavern chat over once, use *Import → Append from
 SillyTavern* with the chat's `.jsonl` (and, if you want your engine numbers and theme, ST's `settings.json`).
 
+With Voices enabled, Story Ledger detects and disables the active preset's conflicting legacy
+dialogue regexes on LocalChar hosts that support preset editing by extensions. The change is saved
+to that preset and the open chat refreshes, including dialogue rendered in earlier replies.
+
 **Developing.** `localchar/browser.mjs` is bundled into one self-contained file, because LocalChar loads
 it from a Blob URL where no relative import can resolve. After changing anything it imports (including
 `src/`), rebuild and commit the bundle:

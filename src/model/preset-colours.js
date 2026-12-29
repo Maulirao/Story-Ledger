@@ -31,7 +31,7 @@ export const COLOUR_REGEX = new Set([
 
 /** True for a regex script that colours or styles dialogue tags. */
 export function isColourScript(name) {
-    const n = String(name ?? "").trim();
+    const n = String(name ?? "").trim().replace(/^\[Sola history\]\s+/, "");
     return COLOUR_REGEX.has(n) || n.startsWith("Sola Voice:") || SOLA_V4.test(n);
 }
 
