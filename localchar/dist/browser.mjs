@@ -638,14 +638,14 @@ function progressRecap(line, normalized) {
     const note2 = bare[5] || bare[6] || bare[7];
     line = `${bare[1]}: ${bare[2]} (${bare[3]}/${bare[4]})${note2 ? ` — ${note2}` : ""}`;
   }
-  const m = line.match(/^([^:]+?)\s*:\s*(\S.*?)\s+\(\s*(\d+)\s*\/\s*(\d+)\s*\)("?)\s*(?:[—–→]\s*(.+)|(continues\b.*))?$/i);
-  if (!m || Number(m[4]) <= 0 || Number(m[3]) > Number(m[4])) return null;
+  const m = line.match(/^([^:]+?)\s*:\s*(\S.*?)\s+\(\s*(\d+)\s*\/\s*(\d+)(?:\s*,\s*((?:[^()]|\([^()]*\))+?))?\s*\)("?)\s*(?:[—–→]\s*(.+)|(continues\b.*))?$/i);
+  if (!m || Number(m[4]) <= 0 || Number(m[3]) > Number(m[4]) || m[5] !== void 0 && !m[5].trim()) return null;
   let task = m[2].trim();
-  if (m[5] && task.startsWith('"')) task = task.slice(1).trim();
+  if (m[6] && task.startsWith('"')) task = task.slice(1).trim();
   else if (task.startsWith('"') && task.endsWith('"')) task = task.slice(1, -1).trim();
   if (!task) return null;
-  const note = m[6] || m[7];
-  return { name: m[1], task: task + (note ? ` — ${note.trim()}` : ""), step: Number(m[3]), max: Number(m[4]) };
+  const note = [m[5], m[7] || m[8]].filter(Boolean).map((text) => text.trim()).join(" — ");
+  return { name: m[1], task: task + (note ? ` — ${note}` : ""), step: Number(m[3]), max: Number(m[4]) };
 }
 function entry(state, name) {
   const n = findName(Object.keys(state.agendas), name);
@@ -814,7 +814,7 @@ var agendas_default = {
     `When an NPC leaves the scene, replace their agenda from personality, recent events or whim. Off-screen agendas advance with the story's clock, not with each reply. When a task is more than a short errand, end its \`new\` line with \`takes\` and how long the whole task needs (\`takes 2h\`, \`takes 3 days\`); without it each step is about ${formatDuration(stepMinutesOf(ctx))} of story time. The ledger tells you when one has finished.`,
     "When one finishes, apply its effect through the ledger's other lines — travel: a new location; research: load a Chekhov setup and tick fondness with whoever was involved; repair/build: an item on their Body; trade/errand: move an item between people; train: a skill noted on Body; social visit: relationship ticks between the two; rest: Body improves, a little self-regard; reconcile: a DIRECT fondness shift and a subdued repair talk; confront: friction ticks. A completion never walks into {{user}}'s scene on its own.",
     "On entering the scene: unfinished — distracted, mentions what is pending; finished and mundane — neutral; finished and significant — energised, wants to share if fond of the person.",
-    "Write `new` for a new or replaced agenda and `done` for one that finished; knows, fib, circle and body lines only for what changed.",
+    "Write `new` for a new or replaced agenda and `done` for one that finished. For on-screen progress, use `Name: task (1/3) — progress note` with the current step and the note outside the parentheses. Write knows, fib, circle and body lines only for what changed.",
     "Never name the mechanics in prose."
   ].join("\n"),
   commands: COMMANDS3,
@@ -4849,7 +4849,7 @@ Fondness and friction coexist and tick independently; one interaction can tick b
 Never state the numbers in prose; show them through behavior. Romantic or sexual initiation happens only where the ledger says romance is allowed; forcing it elsewhere meets discomfort or anger. "Reads as" patterns are interpretation, not rules.
 </relationship_rules>`;
 var NOTEBOOK_RULES = [
-  "Threads: open one for an intention, open question, promise, debt, appointment (with day and time) or unresolved arc; resolve it written as it appears in the list. Every Threads line starts with `+` (opened) or `-` (resolved) before its [T] tag — never a bare [T] line, even to restate a thread that is still open; omit Threads when none opened or resolved.",
+  "Threads: open one for an intention, open question, promise, debt, appointment (with day and time) or unresolved arc; resolve it written as it appears in the list. Every Threads line starts with `+` (opened) or `-` (resolved) before its [T] tag — never a bare [T] line. To revise an open thread, remove its exact old wording with `- [T]` and add the new wording with `+ [T]`; omit Threads when unchanged.",
   'Proposed rules: ONLY when the story establishes a fact that must never drift, or the reader gives a lasting out-of-character instruction. Omit the section on every other turn — never write "none" under it; never restate an existing rule.'
 ].join("\n");
 var CORE_COMMANDS = [

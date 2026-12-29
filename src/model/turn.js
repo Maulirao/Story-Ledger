@@ -54,9 +54,15 @@ function applyThreadProgress(threads, updates, unparsed) {
             return separator ? t.slice(0, separator.index) : t;
         });
         const matches = nameMatches(titles, update.title, update.rawTitle);
-        if (matches.length === 1) threads[matches[0]] = update.text;
-        else if (titles.some(t => key(foldQuotes(t)) === key(update.title))) unparsed.push({ section: "Threads", line: update.line });
-        else threads.push(update.text);
+        // Copies of the same full entry can be collapsed safely. Different
+        // descriptions under the same title require an explicit update.
+        if (matches.length && matches.every(i => key(threads[i]) === key(threads[matches[0]]))) {
+            threads[matches[0]] = update.text;
+            for (const i of matches.slice(1).reverse()) threads.splice(i, 1);
+        } else if (titles.some(t => key(foldQuotes(t)) === key(update.title))) {
+            unparsed.push({ section: "Threads", line: update.line,
+                reason: `multiple open threads match "${update.rawTitle}"; revise the intended one with exact - [T] and + [T] lines` });
+        } else threads.push(update.text);
     }
 }
 

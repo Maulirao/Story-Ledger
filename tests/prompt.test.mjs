@@ -241,5 +241,10 @@ test("the notebook rules demand a sign on every thread line and forbid 'none' un
     const rules = renderRules({});
     assert.match(rules, /Every Threads line starts with `\+` \(opened\) or `-` \(resolved\)/);
     assert.match(rules, /never a bare \[T\] line/);
+    assert.match(rules, /To revise an open thread, remove its exact old wording with `- \[T\]` and add the new wording with `\+ \[T\]`/);
     assert.match(rules, /never write "none"/);
+});
+
+test("agenda rules teach how to report progress without replacing the task", () => {
+    assert.match(renderRules({}), /For on-screen progress, use `Name: task \(1\/3\) — progress note`/);
 });

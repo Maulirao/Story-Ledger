@@ -43,7 +43,7 @@ test("explicit open thread recaps can introduce or update threads, but ambiguous
     s.threads = ["Call home — pending", "Visit the mill — pending first visit", "Visit the mill — pending another visit"];
     const r = run(s, "Threads:\n- [T] Call home — in progress, dialing\n- [T] Buy snacks — pending\n- [T] Visit the mill — ongoing");
     assert.deepEqual(r.state.threads, ["Call home — in progress, dialing", ...s.threads.slice(1), "Buy snacks — pending"]);
-    assert.deepEqual(r.unparsed, [{ section: "Threads", line: "[T] Visit the mill — ongoing" }]);
+    assert.deepEqual(r.unparsed, [{ section: "Threads", line: "[T] Visit the mill — ongoing", reason: 'multiple open threads match "Visit the mill"; revise the intended one with exact - [T] and + [T] lines' }]);
     assert.deepEqual(s.threads, ["Call home — pending", "Visit the mill — pending first visit", "Visit the mill — pending another visit"]);
 });
 
@@ -76,6 +76,26 @@ test("a descriptive thread recap cannot overwrite ambiguous threads or implicitl
     const r = run(s, body);
     assert.deepEqual(r.state.threads, s.threads);
     assert.deepEqual(unreadNotices(ch(body), r.unparsed).map(x => x.line).sort(), lines.sort());
+});
+
+test("the beach shopping recap updates the existing thread and agenda together", () => {
+    const old = "Beach supply run — store stop ahead: towels, Chris's trunks, Chloe's own-choice swimsuit, grey fluffy bathrobe; hoodie banned on sand; Chloe negotiating one peek";
+    const updated = "Beach supply run — store stop in progress: towels, Chris's trunks, Chloe's own-choice swimsuit, grey fluffy bathrobe; hoodie banned on sand; peeking rights negotiated down to robe-only-post-fluff";
+    const task = "hit the swimwear store then the beach";
+    const note = "in progress — towels-next, trunks-next, then swimsuit pick";
+    const body = `Threads:\n- [T] ${updated}\nAgendas:\n- Chloe: ${task} (2/3, ${note})`;
+    for (const oldThreads of [[old], [old, old]]) {
+        const s = emptyState();
+        s.threads = [...oldThreads, "Call home"];
+        s.agendas.Chloe = { task, step: 1, max: 3, aware: "", fibs: "", circle: "", body: "carrying a bag", pace: 20, spent: 8 };
+        const r = run(s, body);
+        assert.deepEqual(unreadNotices(ch(body), r.unparsed), []);
+        assert.deepEqual(r.state.threads, [updated, "Call home"]);
+        assert.deepEqual(r.state.agendas.Chloe, { task: `${task} — ${note}`, step: 2, max: 3, aware: "", fibs: "", circle: "", body: "carrying a bag", pace: 20 });
+        const repeated = run(r.state, body);
+        assert.deepEqual(repeated.state.threads, r.state.threads);
+        assert.deepEqual(repeated.state.agendas, r.state.agendas);
+    }
 });
 
 test("omitted colons still apply typed updates across sections", () => {
@@ -308,6 +328,20 @@ test("agenda progress accepts an arrow before its note", () => {
         assert.deepEqual(r.unparsed, [], recap);
         assert.deepEqual(r.state.agendas.Chloe, { ...s.agendas.Chloe, task: `${task} — ${note}`, step: 2 });
     }
+});
+
+test("agenda progress accepts notes inside the count's parentheses", () => {
+    for (const recap of ['repair the gate (1/3, tools (and glue) found)', '"repair the gate" (1/3, tools (and glue) found)', '"repair the gate (1/3, tools (and glue) found)"']) {
+        const r = run(emptyState(), `Agendas:\n- Ana: ${recap}`);
+        assert.deepEqual(r.unparsed, [], recap);
+        assert.equal(r.state.agendas.Ana.task, "repair the gate — tools (and glue) found", recap);
+        assert.equal(r.state.agendas.Ana.step, 1, recap);
+        assert.equal(r.state.agendas.Ana.max, 3, recap);
+    }
+    const invalid = ['Ana: repair the gate (4/3, tools found)', 'Ana: repair the gate (0/0, tools found)', 'Ana: repair the gate (1/3, )', 'Ana: repair the gate (1/3, tools found'];
+    const r = run(emptyState(), `Agendas:\n${invalid.map(line => `- ${line}`).join("\n")}`);
+    assert.deepEqual(r.unparsed, invalid.map(line => ({ section: "Agendas", line })));
+    assert.deepEqual(r.state.agendas, {});
 });
 
 test("bare agenda fractions accept quoted tasks and preserve trailing explanations without another tick", () => {
