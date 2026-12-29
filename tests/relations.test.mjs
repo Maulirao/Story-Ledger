@@ -45,6 +45,7 @@ test("ticks sum and cap per turn; non-positive ticks are refused and unknown-pai
     assert.equal(P(r.state).acc.Ph, 1);
     assert.equal(P(r.state).acc.M, 0);
     assert.ok(r.log.some(l => /capped/.test(l.text)));
+    assert.ok(r.log.some(l => l.kind === "refused" && /the ledger handles decay/.test(l.text)));
     assert.ok(r.log.some(l => l.kind === "queued" && /Sofia → Jan/.test(l.text)));
     assert.deepEqual(r.state.pending, [{ ct: r.state.ct, kind: "tick", from: "Sofia", to: "Jan", acc: "Sg", amount: 1 }]);
 });

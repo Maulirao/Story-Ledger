@@ -78,8 +78,8 @@ const relForm = id => RELATION_COMMANDS.find(c => c.id === id).form;
 export const RELATIONSHIP_RULES = `<relationship_rules>
 Every relationship line is how one character feels toward another — directional; {{user}}'s own feelings are the reader's and are never tracked. Twelve axes, 1–20, in opposed pairs: Eros/Misos (romantic), Ludus/Eris (playful), Philia/Echthros (friendship), Pragma/Stasis (practical), Storge/Adiaphora (familial), Agape/Phthonos (selfless / resentful giving). Φ is a character's own self-regard (−20…20): low Φ makes fondness hard to receive.
 Fondness and friction coexist and tick independently; one interaction can tick both. You only report raw material — the ledger converts accumulators into axis changes on its own schedule. Write in the Relationships section:
-- Ticks: \`${relForm("rel.tick")}\` — +1 or +2 per accumulator, only for what happened in this reply. Friction map: romance hurt → M, cruelty → Er, broken trust → Ec, practical frustration → St, neglect → Ad, resentment → Pt.
-- Self-regard: \`${relForm("rel.phi")}\` or a negative value.
+- Ticks: \`${relForm("rel.tick")}\` — +1 or +2 per accumulator, only for what happened in this reply. All twelve relationship accumulators only tick up, including friction. If friction eases, report earned fondness or omit the tick; the ledger handles decay. Friction map: romance hurt → M, cruelty → Er, broken trust → Ec, practical frustration → St, neglect → Ad, resentment → Pt.
+- Self-regard: \`${relForm("rel.phi")}\` or a negative value. Only self-regard (Φ_acc) accepts negative ticks.
 - \`${relForm("rel.direct")}\` — only for a genuinely significant moment; it is what breaks a stalemate.
 - \`${relForm("rel.new")}\` — the first time a relationship matters: every axis at least 3, values varied, friction outweighing fondness unless the card says otherwise. Its (why) is the relationship's description on the reader's card, so make it a short, specific line about the two of them.
 - \`${relForm("rel.note")}\` — rewrite that description, only when the relationship has genuinely changed.

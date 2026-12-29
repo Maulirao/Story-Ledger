@@ -124,12 +124,16 @@ function parseComment(records) {
 // "+ [T] x" / "- [T] x" after the list bullet; without a bullet the [T] tag is required,
 // so a plain "- something" is never read as a removal
 function readThread(out, rec) {
-    // A status-bearing recap explicitly says the thread remains open, even without a sign.
+    // A tagged, annotated recap can give a thread's latest state in natural language.
+    // Prefer explicit open statuses so a dash inside a title remains part of that title.
     const progress = /^\[T\]\s+(.+?)\s+[—–-]\s+((?:in progress|ongoing|still open|pending)\b.*)$/i;
-    const recap = rec.text.match(progress);
-    if (recap && !isSkeleton(recap[1])) {
+    const annotated = /^\[T\]\s+(.+?)\s+[—–-]\s+(\S.*)$/i;
+    const pattern = progress.test(rec.text) ? progress : annotated;
+    const recap = rec.text.match(pattern);
+    const closing = /^(?:resolved|done|completed|closed|finished|cancelled|canceled|dropped)\b/i;
+    if (recap && !isSkeleton(recap[1]) && !isSkeleton(rec.text.replace(/^\[T\]\s+/i, "")) && !closing.test(recap[2])) {
         (out.threadProgress ??= []).push({
-            title: recap[1], rawTitle: rec.unfolded.match(progress)[1],
+            title: recap[1], rawTitle: rec.unfolded.match(pattern)[1],
             text: rec.unfolded.replace(/^\[T\]\s+/i, ""), line: rec.text,
         });
         return;

@@ -68,13 +68,13 @@ const COMMANDS = [
 
 function progressRecap(line, normalized) {
     // Comments may use bare fractions, optionally with a progress verb before a quoted task.
-    const bare = normalized && line.match(/^([^:]+?)\s*:\s*(?:progress\s+(?="))?("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–]\s*(.+)|(continues\b.*))?$/i);
+    const bare = normalized && line.match(/^([^:]+?)\s*:\s*(?:progress\s+(?="))?("[^"]+"|[^"\s][^"]*?)\s+(\d+)\s*\/\s*(\d+)\s*(?:\((.+)\)|[—–→]\s*(.+)|(continues\b.*))?$/i);
     if (bare) {
         if (/^new\b/i.test(bare[2])) return null; // malformed command, not a recap
         const note = bare[5] || bare[6] || bare[7];
         line = `${bare[1]}: ${bare[2]} (${bare[3]}/${bare[4]})${note ? ` — ${note}` : ""}`;
     }
-    const m = line.match(/^([^:]+?)\s*:\s*(\S.*?)\s+\(\s*(\d+)\s*\/\s*(\d+)\s*\)("?)\s*(?:[—–]\s*(.+)|(continues\b.*))?$/i);
+    const m = line.match(/^([^:]+?)\s*:\s*(\S.*?)\s+\(\s*(\d+)\s*\/\s*(\d+)\s*\)("?)\s*(?:[—–→]\s*(.+)|(continues\b.*))?$/i);
     if (!m || Number(m[4]) <= 0 || Number(m[3]) > Number(m[4])) return null;
     let task = m[2].trim();
     // A model may quote the task alone or include its progress inside the quotes.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { resolveConfig } from "../src/model/config.js";
 import { emptyState } from "../src/model/state.js";
 import { parseChanges } from "../src/model/changes.js";
-import { postTurn } from "../src/model/turn.js";
+import { postTurn, unreadNotices } from "../src/model/turn.js";
 import { relationsNotice } from "../src/model/relations.js";
 import factions from "../src/model/sections/factions.js";
 
@@ -53,6 +53,29 @@ test("thread recaps keep dashes in titles and prefer the original spelling of qu
     const r = run(s, "Threads:\n- [T] Call “Ana” — at home — in progress");
     assert.deepEqual(r.unparsed, []);
     assert.deepEqual(r.state.threads, [s.threads[0], 'Call “Ana” — at home — in progress']);
+});
+
+test("the beach supply thread accepts a descriptive progress recap", () => {
+    const progress = "Beach supply run — store stop ahead: towels, Chris's trunks, Chloe's own-choice swimsuit, grey fluffy bathrobe; hoodie banned on sand; Chloe negotiating one peek";
+    const body = `Threads:\n- [T] ${progress}`;
+    for (const threads of [[], ["Beach supply run — store stop pending", "Call home"]]) {
+        const s = emptyState();
+        s.threads = threads;
+        const r = run(s, body);
+        assert.deepEqual(unreadNotices(ch(body), r.unparsed), []);
+        assert.deepEqual(r.state.threads, [progress, ...threads.slice(1)]);
+        assert.deepEqual(run(r.state, body).state.threads, r.state.threads);
+    }
+});
+
+test("a descriptive thread recap cannot overwrite ambiguous threads or implicitly resolve one", () => {
+    const s = emptyState();
+    s.threads = ["Buy snacks — at the mill", "Buy snacks — at the harbour", "Call home"];
+    const lines = ["[T] Buy snacks — choosing drinks", "[T] Call home — resolved"];
+    const body = `Threads:\n${lines.map(line => `- ${line}`).join("\n")}`;
+    const r = run(s, body);
+    assert.deepEqual(r.state.threads, s.threads);
+    assert.deepEqual(unreadNotices(ch(body), r.unparsed).map(x => x.line).sort(), lines.sort());
 });
 
 test("omitted colons still apply typed updates across sections", () => {
@@ -273,6 +296,18 @@ test("the screenshot's agenda progress lines keep their task, progress and notes
         Bryce: { task: "distance-judge from the woodpile grass — verdict delivered; resuming stacking", step: 1, max: 1, aware: "", fibs: "", circle: "", body: "" },
     });
     assert.deepEqual(parseBlock(renderBlock(r.state, { rules: [], config: C, sections: {} }), { config: C }).state.agendas, r.state.agendas);
+});
+
+test("agenda progress accepts an arrow before its note", () => {
+    const task = "hit the swimwear store then the beach";
+    const note = "navigating to side entrance";
+    for (const recap of [`${task} (2/3)`, `"${task}" 2/3`, `"${task} (2/3)"`]) {
+        const s = emptyState();
+        s.agendas.Chloe = { task, step: 1, max: 3, aware: "", fibs: "", circle: "", body: "carrying a bag" };
+        const r = run(s, `Agendas:\n- Chloe: ${recap} → ${note}`);
+        assert.deepEqual(r.unparsed, [], recap);
+        assert.deepEqual(r.state.agendas.Chloe, { ...s.agendas.Chloe, task: `${task} — ${note}`, step: 2 });
+    }
 });
 
 test("bare agenda fractions accept quoted tasks and preserve trailing explanations without another tick", () => {

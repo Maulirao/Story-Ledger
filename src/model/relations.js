@@ -127,7 +127,7 @@ export function applyTurn(prev, events, present, config) {
         const k = pairKey(t.from, t.to);
         if (!axisByKey(config, t.acc)) { say("refused", k, `${k}: unknown accumulator ${t.acc}.`); continue; }
         const amt = Math.round(Number(t.amount) || 0);
-        if (amt <= 0) { say("refused", k, `${k} ${t.acc}_acc ${amt} refused: accumulators only tick up — friction has its own axis.`); continue; }
+        if (amt <= 0) { say("refused", k, `${k} ${t.acc}_acc ${amt} refused: use +1 or +2 for earned fondness or friction; the ledger handles decay.`); continue; }
         if (!s.pairs[k]) { queue("tick", t); continue; }
         const id = `${t.ct ?? s.ct}|${k}|${t.acc}`;
         sums[id] = sums[id] || { k, acc: t.acc, amount: 0, reasons: [] };

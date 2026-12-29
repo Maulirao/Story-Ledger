@@ -137,6 +137,13 @@ test("rules include only enabled sections' rules", () => {
     assert.match(renderRules({ ...C, sections: {} }), /^<ledger_rules>[\s\S]*<\/ledger_rules>$/);
 });
 
+test("relationship rules forbid negative pair ticks even when friction eases", () => {
+    const rules = renderRules({ ...C, sections: {} });
+    assert.match(rules, /All twelve relationship accumulators only tick up/);
+    assert.match(rules, /If friction eases, report earned fondness or omit the tick/);
+    assert.match(rules, /Only self-regard.*negative/);
+});
+
 // ── templates built from each grammar's commands ────────────────────────────
 import * as promptModule from "../src/model/prompt.js";
 import * as relationsModule from "../src/model/relations.js";
