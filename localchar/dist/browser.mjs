@@ -11,7 +11,7 @@ var MARKER = /^(?:[-*•·]|\d{1,3}[.)]|[a-z]\))\s+/;
 var EMPHASIS = /^(\*\*|__)(.+?)\1/;
 var COMMAND_PREFIX = {
   Agendas: /^([^:]+?(?:\s*:\s*|\s+)(?:knows|fibs?|circle|body))\s+([^:\s].*)$/i,
-  Cast: /^([^:]+?\s*:\s*(?:position|wearing|holding|condition))\s+([^:\s].*)$/i,
+  Cast: /^([^:]+?\s*:\s*(?:position|wearing|holding|condition))\s+([^:—–\s].*)$/i,
   Chekhov: /^(load|(?:fire|lock)\s+B\d+)\s+([^:\s].*)$/i,
   Factions: /^(drop)\s+([^:\s].*)$/i,
   Fate: /^(pursuit|close|park|defer(?!\s+D\d+\b)|ambition(?!\s+\+)|residue|(?:update|escalate|land)\s+W\d+|(?:MINOR|MAJOR)(?:\s+consequence)?\s+landed)\s+([^:\s].*)$/i,
@@ -111,98 +111,8 @@ function commandTemplate(heading, commands, ctx) {
   return [`${heading}:`, ...commands.map((c) => `- ${formOf(c, ctx)}`)];
 }
 
-// src/model/sections/cast.js
-var FIELDS = ["position", "wearing", "holding", "condition"];
-var LABEL = { position: "Position", wearing: "Wearing", holding: "Holding", condition: "Condition" };
-var blank = () => Object.fromEntries(FIELDS.map((f) => [f, ""]));
-var show = (v) => v ? esc(v) : "—";
-var read = (v) => {
-  const t = unesc(v ?? "");
-  return t === "—" ? "" : t;
-};
-var COMMANDS = [
-  { id: "cast.position", form: "Name: position: text", example: "Mara: position: by the door", keywords: ["position"] },
-  { id: "cast.wearing", form: "Name: wearing: text", example: "Mara: wearing: a wet coat", keywords: ["wearing"] },
-  { id: "cast.holding", form: "Name: holding: text", example: "Mara: holding: a brass key", keywords: ["holding"] },
-  { id: "cast.condition", form: "Name: condition: text", example: "Mara: condition: shivering", keywords: ["condition"] }
-];
-function summaryFields(text) {
-  const updates = {};
-  let current = null;
-  for (const fragment of text.split(",")) {
-    const part = fragment.trim();
-    if (!part || /^[^:]+:/.test(part)) return null;
-    const item = part.match(/^(?:still\s+)?(holding|carrying|wearing)\s+(.+)$/i);
-    let field3 = null, value2 = part;
-    if (item) {
-      field3 = item[1].toLowerCase() === "wearing" ? "wearing" : "holding";
-      value2 = item[2];
-    } else if (/^(?:(?:still|now)\s+)?(?:standing|sitting|seated|lying|kneeling|leaning|crouching|squatting)\b/i.test(part)) field3 = "position";
-    else if (/^(?:(?:still|now)\s+)?(?:flushed|blushing|smiling|shivering|trembling|sweating|breathless|exhausted|tired|injured|wet|drenched|hungry)\b/i.test(part)) field3 = "condition";
-    if (field3) current = field3;
-    if (!current) return null;
-    updates[current] = updates[current] ? `${updates[current]}, ${value2}` : value2;
-  }
-  return updates;
-}
-var cast_default = {
-  key: "cast",
-  title: "👥 SCENE CAST",
-  match: /^SCENE CAST$/,
-  change: "Cast",
-  aliases: ["Scene cast"],
-  carried: true,
-  empty: () => ({}),
-  render: (value2) => Object.entries(value2).map(([n, c]) => `- <b>${esc(n)}</b> | ${FIELDS.map((k) => `${LABEL[k]}: ${show(c[k])}`).join(" | ")}`),
-  parse(rows, prevValue) {
-    const value2 = {}, errors = [];
-    for (const row of rows) {
-      const m = row.match(ROW);
-      const f = m && fieldsOf(m[2]);
-      if (m && f && FIELDS.some((k) => k in f)) value2[unesc(m[1])] = Object.fromEntries(FIELDS.map((k) => [k, read(f[k])]));
-      else {
-        errors.push(row);
-        const name = m && unesc(m[1]);
-        if (name && prevValue && prevValue[name]) value2[name] = prevValue[name];
-      }
-    }
-    return { value: value2, errors };
-  },
-  apply(state, lines2, ctx) {
-    const unparsed = [];
-    for (const raw of lines2) {
-      const line = String(raw).trim();
-      const typed = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
-      const m = typed || line.match(/^(.+?)\s*:\s*(.+)$/);
-      if (!m) {
-        unparsed.push(line);
-        continue;
-      }
-      const n = findName([...Object.keys(state.cast), ...state.scene.present], m[1]);
-      const fields = typed ? { [typed[2].toLowerCase()]: typed[3].trim() } : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]);
-      if (!fields) {
-        unparsed.push(line);
-        continue;
-      }
-      state.cast[n] = state.cast[n] || blank();
-      Object.assign(state.cast[n], fields);
-    }
-    return unparsed;
-  },
-  after(state) {
-    for (const n of Object.keys(state.cast)) if (!hasName(state.scene.present, n)) delete state.cast[n];
-  },
-  prompt(value2) {
-    const rows = Object.entries(value2).map(([n, c]) => `- ${n}: ${FIELDS.filter((k) => c[k]).map((k) => `${k} ${c[k]}`).join(" · ")}`);
-    return rows.length ? ["In the scene:", ...rows].join("\n") : "";
-  },
-  rules: () => "Cast: for each person present — where they are relative to the others, what they are wearing now, what is in their hands, notable physical state (injured, wet, tired, drunk, hungry, aroused). Report only what changed; clothes and objects do not reappear once removed or put down.",
-  commands: COMMANDS,
-  template: (ctx) => commandTemplate("Cast", COMMANDS, ctx)
-};
-
 // src/model/sections/locations.js
-var COMMANDS2 = [
+var COMMANDS = [
   { id: "locations.move", form: "Name @ place", example: "Ana @ the harbour", keywords: [] }
 ];
 function locationLine(line, { normalized = false } = {}) {
@@ -268,8 +178,123 @@ var locations_default = {
     return away.length ? `Where people are: ${away.map(([n, p]) => `${n} — ${p}`).join("; ")}` : "";
   },
   rules: () => "Locations: write a line only when someone moved.",
+  commands: COMMANDS,
+  template: (ctx) => commandTemplate("Locations", COMMANDS, ctx)
+};
+
+// src/model/sections/cast.js
+var FIELDS = ["position", "wearing", "holding", "condition"];
+var LABEL = { position: "Position", wearing: "Wearing", holding: "Holding", condition: "Condition" };
+var blank = () => Object.fromEntries(FIELDS.map((f) => [f, ""]));
+var show = (v) => v ? esc(v) : "—";
+var read = (v) => {
+  const t = unesc(v ?? "");
+  return t === "—" ? "" : t;
+};
+var COMMANDS2 = [
+  { id: "cast.position", form: "Name: position: text", example: "Mara: position: by the door", keywords: ["position"] },
+  { id: "cast.wearing", form: "Name: wearing: text", example: "Mara: wearing: a wet coat", keywords: ["wearing"] },
+  { id: "cast.holding", form: "Name: holding: text", example: "Mara: holding: a brass key", keywords: ["holding"] },
+  { id: "cast.condition", form: "Name: condition: text", example: "Mara: condition: shivering", keywords: ["condition"] }
+];
+function summaryFields(text) {
+  const updates = {};
+  let current = null;
+  for (const fragment of text.split(",")) {
+    const part = fragment.trim();
+    if (!part || /^[^:]+:/.test(part)) return null;
+    const item = part.match(/^(?:still\s+)?(holding|carrying|wearing)\s+(.+)$/i);
+    let field3 = null, value2 = part;
+    if (item) {
+      field3 = item[1].toLowerCase() === "wearing" ? "wearing" : "holding";
+      value2 = item[2];
+    } else if (/^(?:(?:still|now)\s+)?(?:standing|sitting|seated|lying|kneeling|leaning|crouching|squatting)\b/i.test(part)) field3 = "position";
+    else if (/^(?:(?:still|now)\s+)?(?:flushed|blushing|smiling|shivering|trembling|sweating|breathless|exhausted|tired|injured|wet|drenched|hungry)\b/i.test(part)) field3 = "condition";
+    if (field3) current = field3;
+    if (!current) return null;
+    updates[current] = updates[current] ? `${updates[current]}, ${value2}` : value2;
+  }
+  return updates;
+}
+function labelledFields(text) {
+  if (!/^(?:location|position|wearing|holding|condition)\s*[:—–]/i.test(text)) return null;
+  const parts = text.split(/\s*[,;|·]\s*(?=(?:location|position|wearing|holding|condition)\s*(?:[:—–]|$)|(?:wearing|holding)\s+)/i);
+  const updates = {};
+  for (const part of parts) {
+    const m = part.match(/^(location|position|wearing|holding|condition)\s*[:—–]\s*(\S.*)$/i) || part.match(/^(wearing|holding)\s+([^:—–\s].*)$/i);
+    if (!m) return null;
+    updates[m[1].toLowerCase()] = m[2].trim();
+  }
+  return updates;
+}
+var cast_default = {
+  key: "cast",
+  title: "👥 SCENE CAST",
+  match: /^SCENE CAST$/,
+  change: "Cast",
+  aliases: ["Scene cast"],
+  carried: true,
+  empty: () => ({}),
+  render: (value2) => Object.entries(value2).map(([n, c]) => `- <b>${esc(n)}</b> | ${FIELDS.map((k) => `${LABEL[k]}: ${show(c[k])}`).join(" | ")}`),
+  parse(rows, prevValue) {
+    const value2 = {}, errors = [];
+    for (const row of rows) {
+      const m = row.match(ROW);
+      const f = m && fieldsOf(m[2]);
+      if (m && f && FIELDS.some((k) => k in f)) value2[unesc(m[1])] = Object.fromEntries(FIELDS.map((k) => [k, read(f[k])]));
+      else {
+        errors.push(row);
+        const name = m && unesc(m[1]);
+        if (name && prevValue && prevValue[name]) value2[name] = prevValue[name];
+      }
+    }
+    return { value: value2, errors };
+  },
+  apply(state, lines2, ctx) {
+    const unparsed = [];
+    for (const raw of lines2) {
+      const line = String(raw).trim();
+      const typed = line.match(/^(.+?)\s*:\s*(position|wearing|holding|condition)\s*:\s*(.+)$/i);
+      const m = typed || line.match(/^(.+?)\s*:\s*(.+)$/);
+      if (!m) {
+        unparsed.push(line);
+        continue;
+      }
+      const n = findName([...Object.keys(state.cast), ...state.scene.present], m[1]);
+      const recap = ctx?.normalizedChanges && labelledFields(line.slice(line.indexOf(":") + 1).trim());
+      if (recap && Object.hasOwn(recap, "location")) {
+        if (!hasName(state.scene.present, n)) {
+          if (ctx.sections?.locations === false) {
+            unparsed.push(line);
+            continue;
+          }
+          const { location, ...details } = recap;
+          setLocation(state, n, [location, ...Object.entries(details).map(([field3, value2]) => `${field3}: ${value2}`)].join("; "));
+          continue;
+        }
+        recap.position ??= recap.location;
+        delete recap.location;
+      }
+      const fields = recap || (typed ? { [typed[2].toLowerCase()]: typed[3].trim() } : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]));
+      if (!fields) {
+        unparsed.push(line);
+        continue;
+      }
+      state.cast[n] = state.cast[n] || blank();
+      Object.assign(state.cast[n], fields);
+    }
+    return unparsed;
+  },
+  after(state) {
+    for (const n of Object.keys(state.cast)) if (!hasName(state.scene.present, n)) delete state.cast[n];
+  },
+  prompt(value2) {
+    const rows = Object.entries(value2).map(([n, c]) => `- ${n}: ${FIELDS.filter((k) => c[k]).map((k) => `${k} ${c[k]}`).join(" · ")}`);
+    return rows.length ? ["In the scene:", ...rows].join("\n") : "";
+  },
+  rules: () => "Cast: for each person present — where they are relative to the others, what they are wearing now, what is in their hands, notable physical state (injured, wet, tired, drunk, hungry, aroused). Report only what changed; clothes and objects do not reappear once removed or put down.",
   commands: COMMANDS2,
-  template: (ctx) => commandTemplate("Locations", COMMANDS2, ctx)
+  template: (ctx) => commandTemplate("Cast", COMMANDS2, ctx)
 };
 
 // src/model/storytime.js
@@ -742,6 +767,20 @@ var agendas_default = {
           delete state.agendas[n].pace;
           delete state.agendas[n].spent;
         }
+      } else if (ctx.normalizedChanges && (m = line.match(/^([^:]+?)\s+progressed\s*:\s*(\S.*)$/i))) {
+        const progress = progressRecap(`${m[1]}: ${m[2]}`, true);
+        if (!progress && /\(\s*\d+\s*\/\s*\d+\b/.test(m[2])) {
+          unparsed.push(line);
+          continue;
+        }
+        const [n, a] = entry(state, m[1]);
+        if (progress) {
+          Object.assign(a, { task: progress.task, step: progress.step, max: progress.max });
+          delete a.spent;
+        } else {
+          a.task = m[2].trim();
+        }
+        ctx.touched.add(n.toLowerCase());
       } else if (m = fieldLine(line, ctx.normalizedChanges)) {
         const [, a] = entry(state, m[1]);
         const field3 = { knows: "aware", fib: "fibs", fibs: "fibs", circle: "circle", body: "body" }[m[2].toLowerCase()];
@@ -2670,8 +2709,8 @@ var fate_default = {
         worldLines.push(line);
       } else if (/^(ELSEWHERE|REGIONAL|LOCAL)\s*:/i.test(line)) {
         worldLines.push(line);
-      } else if ((m = line.match(/^(MINOR|MAJOR)\s+(?:consequence\s+)?landed\s*:\s*(.+)$/i)) && m[1].toUpperCase() === outcome.tier) {
-        appendResidue(fate2, m[2].trim(), ctx);
+      } else if ((m = line.match(/^(MINOR|MAJOR)\s+(?:(consequence)\s+)?landed\s*:\s*(\S.*)$/i)) && (m[1].toUpperCase() === outcome.tier || ctx.normalizedChanges && m[2])) {
+        appendResidue(fate2, m[3].trim(), ctx);
       } else if ((m = line.match(/^(AMBIENT|MINOR|MAJOR)(?:\s*\+\s*(TRUE|WEIGHTED))?\s*:\s*(.+)$/i)) && m[1].toUpperCase() === outcome.tier && (!m[2] || m[2].toUpperCase() === outcome.source)) {
       } else unparsed.push(line);
     }

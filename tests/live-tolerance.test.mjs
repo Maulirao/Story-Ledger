@@ -38,6 +38,55 @@ test("the screenshot's thread progress and cast recap apply together", () => {
     assert.deepEqual(back.state.cast, r.state.cast);
 });
 
+test("wedding-week recaps retain cast, whereabouts, agenda progress and delayed consequences", () => {
+    const s = emptyState();
+    s.scene.present = ["Katherine", "Hazel"];
+    s.cast.Katherine = { position: "downstairs", wearing: "a blue sweater", holding: "", condition: "" };
+    s.agendas.Katherine = { task: "plan the cove wedding", step: 1, max: 3, pace: 60, spent: 15, aware: "the ceremony date", fibs: "", circle: "family", body: "" };
+    const aftermath = "the beach marathon of Day 4 has come due — fourteen days later, two pink lines, positive, on a Wednesday morning; the couple received it alone with the house humming below";
+    const missing = "update W3: the water main dispute downtown further flooded the already-flooded Bellhaven venue carpet; one more venue lost to water bureaucracy — the family escaped via the cove instead; no wider threads";
+    const body = [
+        "Cast:",
+        "- Katherine: location — ground floor, kitchen, humming to herself mid wedding-week; condition — no suspicion of the bathroom summit; holding a mug probably",
+        '- Hazel: location — her bedroom or kitchen edge, archive shoebox half-labeled "WEDDING DAY" in gel pen',
+        "- Tessa: location — Lincoln High, holding a bag of name-brand snacks, Thursday tolls incoming",
+        "Agendas:",
+        "- Katherine progressed: plan the cove wedding ~completed (majority done; wedding week underway) — took ~2 weeks",
+        "- Sofia progressed: wedding breakdown delivered → maid-of-honor duties in motion",
+        "- Tessa progressed: snack debt collected → toll road standing (Wednesdays, Fridays)",
+        "Fate:",
+        `- MINOR consequence landed: ${aftermath}`,
+        `- ${missing}`,
+    ].join("\n");
+    const r = run(s, body);
+    assert.deepEqual(unreadNotices(ch(body), r.unparsed, {}, r.warnings), [{ section: "Fate", line: missing, reason: "No active World entry W3." }]);
+    assert.deepEqual(r.state.cast.Katherine, { position: "ground floor, kitchen, humming to herself mid wedding-week", wearing: "a blue sweater", condition: "no suspicion of the bathroom summit", holding: "a mug probably" });
+    assert.equal(r.state.cast.Hazel.position, 'her bedroom or kitchen edge, archive shoebox half-labeled "WEDDING DAY" in gel pen');
+    assert.equal(r.state.cast.Tessa, undefined);
+    assert.equal(r.state.locations.Tessa, "Lincoln High; holding: a bag of name-brand snacks, Thursday tolls incoming");
+    assert.deepEqual(r.state.agendas.Katherine, { ...s.agendas.Katherine, task: "plan the cove wedding ~completed (majority done; wedding week underway) — took ~2 weeks" });
+    assert.equal(r.state.agendas.Sofia.task, "wedding breakdown delivered → maid-of-honor duties in motion");
+    assert.equal(r.state.agendas.Tessa.task, "snack debt collected → toll road standing (Wednesdays, Fridays)");
+    assert.equal(r.state.agendas.Tessa.max, 0);
+    assert.equal(r.state.fate.lastTurn.tier, "AMBIENT");
+    assert.deepEqual(r.state.fate.residue, [aftermath]);
+    assert.deepEqual(r.state.fate.world, []);
+    const back = parseBlock(renderBlock(r.state, { rules: [], config: C, sections: {} }), { config: C });
+    assert.deepEqual(back.errors, []);
+    for (const key of ["cast", "locations", "agendas", "fate"]) assert.deepEqual(back.state[key], r.state[key]);
+});
+
+test("dashed cast labels and agenda progress retain existing fields and accept explicit counts", () => {
+    const s = emptyState();
+    s.scene.present = ["Ana"];
+    s.cast.Ana = { position: "door", condition: "tired", wearing: "coat", holding: "" };
+    s.agendas.Ana = { task: "repair gate", step: 0, max: 3, aware: "tools ready", fibs: "", circle: "", body: "" };
+    const r = run(s, "Cast:\n- ana: position — porch; condition — wet, cold; holding: a key\nAgendas:\n- ana progressed: repair gate (1/3) — latch fitted");
+    assert.deepEqual(r.unparsed, []);
+    assert.deepEqual(r.state.cast.Ana, { position: "porch", condition: "wet, cold", wearing: "coat", holding: "a key" });
+    assert.deepEqual(r.state.agendas.Ana, { ...s.agendas.Ana, task: "repair gate — latch fitted", step: 1 });
+});
+
 test("explicit open thread recaps can introduce or update threads, but ambiguous titles stay unread", () => {
     const s = emptyState();
     s.threads = ["Call home — pending", "Visit the mill — pending first visit", "Visit the mill — pending another visit"];
@@ -562,11 +611,11 @@ test("a matching landed Fate consequence records its aftermath without clearing 
     }
 });
 
-test("a landed consequence cannot override the engine's tier or accept an empty aftermath", () => {
-    const lines = ["MINOR consequence landed: a spill", "MAJOR consequence landed: a spill", "AMBIENT consequence landed: a spill", "AMBIENT consequence landed:"];
+test("an explicit landed consequence can be delayed without overriding the current tier", () => {
+    const lines = ["MINOR consequence landed: a spill", "MAJOR consequence landed: a fire", "AMBIENT consequence landed: a spill", "MINOR consequence landed:", "AMBIENT consequence landed:"];
     const r = run(emptyState(), `Fate:\n${lines.map(line => `- ${line}`).join("\n")}`);
-    assert.deepEqual(r.state.fate.residue, []);
-    assert.deepEqual(r.unparsed, lines.map(line => ({ section: "Fate", line })));
+    assert.deepEqual(r.state.fate.residue, ["a spill", "a fire"]);
+    assert.deepEqual(r.unparsed, lines.slice(2).map(line => ({ section: "Fate", line })));
     assert.equal(r.state.fate.lastTurn.tier, "AMBIENT");
 });
 

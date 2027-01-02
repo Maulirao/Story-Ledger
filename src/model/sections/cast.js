@@ -6,6 +6,7 @@
 import { esc, unesc, ROW, fieldsOf } from "../text.js";
 import { findName, hasName } from "./people.js";
 import { commandTemplate } from "../commands.js";
+import { setLocation } from "./locations.js";
 
 const FIELDS = ["position", "wearing", "holding", "condition"];
 const LABEL = { position: "Position", wearing: "Wearing", holding: "Holding", condition: "Condition" };
@@ -42,6 +43,21 @@ function summaryFields(text) {
     return updates;
 }
 
+// Models also write labelled recaps such as "location — kitchen; condition — tired".
+// Only split at another recognizable field, so commas in a location remain intact.
+function labelledFields(text) {
+    if (!/^(?:location|position|wearing|holding|condition)\s*[:—–]/i.test(text)) return null;
+    const parts = text.split(/\s*[,;|·]\s*(?=(?:location|position|wearing|holding|condition)\s*(?:[:—–]|$)|(?:wearing|holding)\s+)/i);
+    const updates = {};
+    for (const part of parts) {
+        const m = part.match(/^(location|position|wearing|holding|condition)\s*[:—–]\s*(\S.*)$/i)
+            || part.match(/^(wearing|holding)\s+([^:—–\s].*)$/i);
+        if (!m) return null;
+        updates[m[1].toLowerCase()] = m[2].trim();
+    }
+    return updates;
+}
+
 export default {
     key: "cast",
     title: "👥 SCENE CAST",
@@ -73,8 +89,21 @@ export default {
             const m = typed || line.match(/^(.+?)\s*:\s*(.+)$/);
             if (!m) { unparsed.push(line); continue; }
             const n = findName([...Object.keys(state.cast), ...state.scene.present], m[1]);
-            const fields = typed ? { [typed[2].toLowerCase()]: typed[3].trim() }
-                : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]);
+            const recap = ctx?.normalizedChanges && labelledFields(line.slice(line.indexOf(":") + 1).trim());
+            if (recap && Object.hasOwn(recap, "location")) {
+                if (!hasName(state.scene.present, n)) {
+                    // A location recap can include off-screen activity. Keep that context with the
+                    // whereabouts; off-screen characters still do not become part of the scene cast.
+                    if (ctx.sections?.locations === false) { unparsed.push(line); continue; }
+                    const { location, ...details } = recap;
+                    setLocation(state, n, [location, ...Object.entries(details).map(([field, value]) => `${field}: ${value}`)].join("; "));
+                    continue;
+                }
+                recap.position ??= recap.location;
+                delete recap.location;
+            }
+            const fields = recap || (typed ? { [typed[2].toLowerCase()]: typed[3].trim() }
+                : ctx?.normalizedChanges && hasName(state.scene.present, n) && summaryFields(m[2]));
             if (!fields) { unparsed.push(line); continue; }
             state.cast[n] = state.cast[n] || blank();
             Object.assign(state.cast[n], fields);

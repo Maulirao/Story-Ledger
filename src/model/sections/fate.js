@@ -282,9 +282,11 @@ export default {
                 worldLines.push(line);   // W# entries are displayed in Fate; accept both headings
             } else if (/^(ELSEWHERE|REGIONAL|LOCAL)\s*:/i.test(line)) {
                 worldLines.push(line);   // proximity recaps sometimes appear under Fate
-            } else if ((m = line.match(/^(MINOR|MAJOR)\s+(?:consequence\s+)?landed\s*:\s*(.+)$/i)) && m[1].toUpperCase() === outcome.tier) {
-                // A landed consequence is aftermath, not a tier override or payment of unrelated owed residue.
-                appendResidue(fate, m[2].trim(), ctx);
+            } else if ((m = line.match(/^(MINOR|MAJOR)\s+(?:(consequence)\s+)?landed\s*:\s*(\S.*)$/i))
+                && (m[1].toUpperCase() === outcome.tier || (ctx.normalizedChanges && m[2]))) {
+                // An explicit consequence can land turns after its originating roll.
+                // Record the aftermath without changing today's outcome or unrelated owed residue.
+                appendResidue(fate, m[3].trim(), ctx);
             } else if ((m = line.match(/^(AMBIENT|MINOR|MAJOR)(?:\s*\+\s*(TRUE|WEIGHTED))?\s*:\s*(.+)$/i))
                 && m[1].toUpperCase() === outcome.tier && (!m[2] || m[2].toUpperCase() === outcome.source)) {
                 // A matching recap is informational. The engine still owns the tier and source.

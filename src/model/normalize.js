@@ -14,7 +14,7 @@ const EMPHASIS = /^(\*\*|__)(.+?)\1/;
 // the value intact and let the owning section validate it and resolve any ID.
 const COMMAND_PREFIX = {
     Agendas: /^([^:]+?(?:\s*:\s*|\s+)(?:knows|fibs?|circle|body))\s+([^:\s].*)$/i,
-    Cast: /^([^:]+?\s*:\s*(?:position|wearing|holding|condition))\s+([^:\s].*)$/i,
+    Cast: /^([^:]+?\s*:\s*(?:position|wearing|holding|condition))\s+([^:—–\s].*)$/i,
     Chekhov: /^(load|(?:fire|lock)\s+B\d+)\s+([^:\s].*)$/i,
     Factions: /^(drop)\s+([^:\s].*)$/i,
     Fate: /^(pursuit|close|park|defer(?!\s+D\d+\b)|ambition(?!\s+\+)|residue|(?:update|escalate|land)\s+W\d+|(?:MINOR|MAJOR)(?:\s+consequence)?\s+landed)\s+([^:\s].*)$/i,

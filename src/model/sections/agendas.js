@@ -193,6 +193,19 @@ export default {
                     Object.assign(state.agendas[n], { task: "", step: 0, max: 0 });
                     delete state.agendas[n].pace; delete state.agendas[n].spent;
                 }
+            } else if (ctx.normalizedChanges && (m = line.match(/^([^:]+?)\s+progressed\s*:\s*(\S.*)$/i))) {
+                const progress = progressRecap(`${m[1]}: ${m[2]}`, true);
+                if (!progress && /\(\s*\d+\s*\/\s*\d+\b/.test(m[2])) { unparsed.push(line); continue; }
+                const [n, a] = entry(state, m[1]);
+                if (progress) {
+                    Object.assign(a, { task: progress.task, step: progress.step, max: progress.max });
+                    delete a.spent;
+                } else {
+                    // A narrative progress report has no explicit step count. Keep the known
+                    // clock, or let the next turn ask for steps if none are known.
+                    a.task = m[2].trim();
+                }
+                ctx.touched.add(n.toLowerCase());
             } else if ((m = fieldLine(line, ctx.normalizedChanges))) {
                 const [, a] = entry(state, m[1]);
                 const field = { knows: "aware", fib: "fibs", fibs: "fibs", circle: "circle", body: "body" }[m[2].toLowerCase()];
